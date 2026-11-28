@@ -145,6 +145,24 @@ test('searchPlaces maps Paris, Lyon and Marseille as a whole to their départeme
   expect(places[0]).toMatchObject({ kind: 'commune', level: 'departement', code: '75' });
 });
 
+test('searchPlaces drops a commune whose code is not an INSEE code', async () => {
+  routes[`${GEOPF}/search/?q=odd&limit=6`] = json({
+    features: [
+      { geometry: { coordinates: [2, 48] }, properties: { label: 'Proto', type: 'municipality', citycode: 'constructor' } },
+      { geometry: { coordinates: [2, 48] }, properties: { label: 'Path', type: 'municipality', citycode: '71/../x' } },
+    ],
+  });
+  expect(await api.searchPlaces('odd')).toEqual([]);
+});
+
+test('searchPlaces drops a département whose code is not a département code', async () => {
+  routes['https://geo.api.gouv.fr/departements?nom=odd&fields=nom,code&limit=2'] =
+    json([{ nom: 'Bad', code: '71/../x' }, { nom: 'Saône-et-Loire', code: '71' }]);
+  expect(await api.searchPlaces('odd')).toEqual([
+    { label: 'Saône-et-Loire (71)', kind: 'departement', level: 'departement', code: '71', lat: null, lng: null },
+  ]);
+});
+
 test('searchPlaces looks a parcel id up in the parcel index', async () => {
   routes[`${GEOPF}/search?index=parcel&q=715220000B1249&limit=1`] = json({
     features: [{ geometry: { coordinates: [4.988055, 46.608616] },

@@ -136,14 +136,14 @@ const PLM: Record<string, string> = { '75056': '75', '69123': '69', '13055': '13
 function placeOf(f: GeopfFeature): Place | null {
   const p = f.properties;
   const [lng, lat] = f.geometry?.coordinates ?? [null, null];
-  if (!p.citycode || !p.label) return null;
+  if (!p.citycode || !p.label || levelOfCode(p.citycode) !== 'commune') return null;
   if (p.type === 'municipality') {
     const plm = PLM[p.citycode];
     return plm
       ? { label: `${p.label} (${plm})`, kind: 'commune', level: 'departement', code: plm, lat, lng }
       : { label: `${p.label} (${depOfCommune(p.citycode)})`, kind: 'commune', level: 'commune', code: p.citycode, lat, lng };
   }
-  if (levelOfCode(p.citycode) !== 'commune' || PLM[p.citycode]) return null;
+  if (PLM[p.citycode]) return null;
   return { label: p.label, kind: 'adresse', level: 'commune', code: p.citycode, lat, lng };
 }
 
@@ -167,7 +167,7 @@ export async function searchPlaces(q: string): Promise<Place[]> {
     getJson<{ features?: GeopfFeature[] }>(`${GEOPF}/search/?q=${enc}&limit=6`),
     getJson<{ nom: string; code: string }[]>(`${GEO}/departements?nom=${enc}&fields=nom,code&limit=2`),
   ]);
-  const depPlaces: Place[] = (Array.isArray(deps) ? deps : []).map((d) => ({
+  const depPlaces: Place[] = (Array.isArray(deps) ? deps : []).filter((d) => levelOfCode(d.code) === 'departement').map((d) => ({
     label: `${d.nom} (${d.code})`, kind: 'departement', level: 'departement', code: d.code, lat: null, lng: null,
   }));
   const found = (addresses?.features ?? []).flatMap((f) => placeOf(f) ?? []);

@@ -100,7 +100,8 @@ const firstRoad = base.findIndex((l) => 'source-layer' in l && l['source-layer']
 export const style: StyleSpecification = {
   version: 8,
   glyphs: `${TILES}/fonts/{fontstack}/{range}.pbf`,
-  sprite: 'https://openmaptiles.github.io/osm-bright-gl-style/sprite',
+  // Self-hosted copy (public/sprite) of the OSM Bright sprite. MapLibre requires an absolute URL.
+  sprite: `${location.origin}/sprite/sprite`,
   sources: {
     openmaptiles: { type: 'vector', url: `${TILES}/data/planet-vector.json` },
     decoupage: { type: 'vector', url: `${TILES}/data/decoupage-administratif.json` },
