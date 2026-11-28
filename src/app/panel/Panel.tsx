@@ -4,6 +4,7 @@ import { FILTRES, NO_DATA_DEPS, ancestors, type Filtre, type Level } from '../co
 import { entier, eurosM2, moisFr } from '../format';
 import { select, setFiltre, state } from '../store';
 import { DistributionChart, HistoryChart } from './Charts';
+import Parcel from './Parcel';
 import { distributionData, headline, historyData, lastMonth } from './series';
 
 const FILTRE_LABEL: Record<Filtre, string> = {
@@ -130,6 +131,10 @@ export default function Panel() {
           </Show>
         </Show>
       </section>
+
+      <Show when={state.level === 'parcelle' && !noData()}>
+        <Parcel communeName={communeName()} />
+      </Show>
 
       <Show when={!noData()}>
         <section>
