@@ -1,4 +1,6 @@
 import type { FeatureCollection, Position } from 'geojson';
+import type { Stat } from '../api';
+import { WHOLE_CITIES } from '../codes';
 
 export interface ParcelOption { id: string; numero: string; lat: number; lng: number }
 
@@ -26,4 +28,16 @@ export function parcelsOfSection(fc: FeatureCollection | null, section: string):
     });
   }
   return list.sort((a, b) => Number(a.numero) - Number(b.numero) || a.id.localeCompare(b.id));
+}
+
+/**
+ * Communes of a département offered in the picker, from the DVF list: without
+ * the whole-city rows of Paris, Lyon and Marseille (their arrondissements are
+ * listed) and without rows that have no sale at all.
+ */
+export function communeOptions(rows: Stat[] | null): { value: string; label: string }[] {
+  return (rows ?? [])
+    .filter((r) => !WHOLE_CITIES.includes(r.c) && (r.am != null || r.m != null || r.a != null || r.l != null))
+    .map((r) => ({ value: r.c, label: r.n }))
+    .sort((a, b) => a.label.localeCompare(b.label, 'fr'));
 }

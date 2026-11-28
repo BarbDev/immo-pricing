@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import {
   COUNT_FIELD, DISTRIBUTION_KEY, MEDIAN_FIELD, NO_DATA_DEPS,
-  ancestors, depOfCommune, levelOfCode, sectionPath, tableKey,
+  WHOLE_CITIES, ancestors, depOfCommune, isAncestor, levelOfCode, sectionPath, tableKey,
 } from '../src/app/codes';
 
 test('depOfCommune handles mainland, Corsica and overseas', () => {
@@ -55,4 +55,20 @@ test('tableKey maps a selection to the sales-table query key', () => {
   expect(tableKey('commune', '71522')).toEqual({ key: 'com', code: '71522' });
   expect(tableKey('section', '715220000B')).toEqual({ key: 'section', code: '715220000B' });
   expect(tableKey('parcelle', '715220000B1249')).toEqual({ key: 'parcelle', code: '715220000B1249' });
+});
+
+test('whole-city codes of Paris, Lyon and Marseille are known', () => {
+  expect(WHOLE_CITIES).toEqual(['75056', '69123', '13055']);
+});
+
+test('isAncestor compares selections across levels', () => {
+  const sel = (level: string, code: string) => ({ level, code }) as never;
+  expect(isAncestor(sel('fra', ''), sel('commune', '71522'))).toBe(true);
+  expect(isAncestor(sel('departement', '71'), sel('parcelle', '715220000B1249'))).toBe(true);
+  expect(isAncestor(sel('commune', '71522'), sel('section', '715220000B'))).toBe(true);
+  expect(isAncestor(sel('departement', '974'), sel('commune', '97411'))).toBe(true);
+  expect(isAncestor(sel('departement', '97'), sel('commune', '97411'))).toBe(false);
+  expect(isAncestor(sel('commune', '71076'), sel('section', '715220000B'))).toBe(false);
+  expect(isAncestor(sel('commune', '71522'), sel('commune', '71522'))).toBe(false);
+  expect(isAncestor(sel('section', '715220000B'), sel('commune', '71522'))).toBe(false);
 });

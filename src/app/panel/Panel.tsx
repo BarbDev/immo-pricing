@@ -1,4 +1,4 @@
-import { For, Show, createMemo, createResource } from 'solid-js';
+import { For, Show, createMemo, createResource, type Resource } from 'solid-js';
 import { children, departements, distribution, nation, series } from '../api';
 import { FILTRES, NO_DATA_DEPS, ancestors, type Filtre, type Level } from '../codes';
 import { entier, eurosM2, moisFr } from '../format';
@@ -19,6 +19,9 @@ const SALES_LABEL: Record<Filtre, string> = {
 // One fixed colour per level, so an area keeps its colour while drilling down.
 const LEVEL_COLOR = { fra: '#257de0', departement: '#f47230', commune: '#00b894', section: '#f2a600' } as const;
 
+// A resource keeps its previous value while it reloads: never show that under the new selection.
+const current = <T,>(r: Resource<T>): T | undefined => (r.loading ? undefined : r());
+
 export default function Panel() {
   const sel = createMemo(() => ancestors(state.level, state.code));
 
@@ -34,8 +37,8 @@ export default function Panel() {
   const [dist] = createResource(() => [state.level, state.code] as const, ([l, c]) => distribution(l, c));
 
   const depRow = () => depRows()?.find((r) => r.c === sel().dep);
-  const communeRow = () => communeRows()?.find((r) => r.c === sel().commune);
-  const sectionRow = () => sectionRows()?.find((r) => r.c === sel().section);
+  const communeRow = () => current(communeRows)?.find((r) => r.c === sel().commune);
+  const sectionRow = () => current(sectionRows)?.find((r) => r.c === sel().section);
 
   const depName = () => depRow()?.n ?? sel().dep ?? '';
   const communeName = () => communeRow()?.n ?? sel().commune ?? '';
@@ -60,14 +63,15 @@ export default function Panel() {
     const row = s.section ? sectionRow() : s.commune ? communeRow() : s.dep ? depRow() : nationRows()?.[0];
     return headline(row, state.filtre);
   });
+  const figuresLoading = () => nationRows.loading || depRows.loading || communeRows.loading || sectionRows.loading;
   const figuresScope = () => (state.level === 'parcelle' ? ` (${sectionName()})` : '');
 
   const history = createMemo(() => {
     const s = sel();
     const named = [
-      ...(s.section ? [{ label: sectionName(), rows: sectionSeries() ?? null }] : []),
-      ...(s.commune ? [{ label: communeName(), rows: communeSeries() ?? null }] : []),
-      ...(s.dep ? [{ label: depName(), rows: depSeries() ?? null }] : []),
+      ...(s.section ? [{ label: sectionName(), rows: current(sectionSeries) ?? null }] : []),
+      ...(s.commune ? [{ label: communeName(), rows: current(communeSeries) ?? null }] : []),
+      ...(s.dep ? [{ label: depName(), rows: current(depSeries) ?? null }] : []),
       { label: 'France', rows: nationSeries() ?? null },
     ];
     return historyData(named, state.filtre);
@@ -127,7 +131,7 @@ export default function Panel() {
             </p>
           }
         >
-          <Show when={figures().median !== null} fallback={<p class="mt-2 text-sm text-slate-500">Pas de données</p>}>
+          <Show when={figures().median !== null} fallback={<p class="mt-2 text-sm text-slate-500">{figuresLoading() ? 'Chargement…' : 'Pas de données'}</p>}>
             <p class="mt-1 text-3xl font-semibold tabular-nums">{eurosM2(figures().median)}</p>
             <p class="text-sm text-slate-600">
               prix médian{figuresScope()} · {entier(figures().count)} {SALES_LABEL[state.filtre]}
@@ -147,7 +151,7 @@ export default function Panel() {
         </section>
         <section>
           <h2 class="mb-1 text-sm font-medium">Distribution des prix au m²</h2>
-          <DistributionChart data={distributionData(dist() ?? null, state.filtre)} />
+          <DistributionChart data={distributionData(current(dist) ?? null, state.filtre)} />
         </section>
       </Show>
 

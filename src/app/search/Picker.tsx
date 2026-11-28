@@ -1,9 +1,9 @@
-import { For, Show, createMemo, createResource } from 'solid-js';
+import { For, Show, createMemo, createResource, createSignal } from 'solid-js';
 import { cadastreList, children, departements } from '../api';
 import { ancestors, type Level } from '../codes';
 import { goTo } from '../map/MapView';
 import { state } from '../store';
-import { parcelsOfSection } from './parcels';
+import { communeOptions, parcelsOfSection, type ParcelOption } from './parcels';
 
 function Select(props: {
   id: string; label: string; value: string; placeholder: string; disabled?: boolean;
@@ -33,9 +33,14 @@ export default function Picker() {
   const [deps] = createResource(departements);
   const [communes] = createResource(() => sel().dep, (d) => children('departement', d));
   const [sections] = createResource(() => sel().commune, (c) => children('commune', c));
-  // The parcel list of a commune is large: only fetched once a section is chosen.
-  const [cadastre] = createResource(() => (sel().section ? sel().commune : undefined), (c) => cadastreList(c, 'parcelles'));
-  const parcels = createMemo(() => (sel().section ? parcelsOfSection(cadastre() ?? null, sel().section!) : []));
+  const [open, setOpen] = createSignal(false);
+  // A commune's parcel list is large (tens of MB in a city): fetched only while the picker
+  // is open on a section, and only that section's options are kept.
+  const [parcelOptions] = createResource(
+    () => (open() && sel().section ? sel().section : undefined),
+    async (section): Promise<ParcelOption[]> => parcelsOfSection(await cadastreList(section.slice(0, 5), 'parcelles'), section),
+  );
+  const parcels = () => (parcelOptions.loading ? [] : parcelOptions() ?? []);
 
   const byLabel = (a: { label: string }, b: { label: string }) => a.label.localeCompare(b.label, 'fr');
   const pick = (level: Level, parent: { level: Level; code: string }) => (code: string) => {
@@ -44,7 +49,7 @@ export default function Picker() {
   };
 
   return (
-    <details class="rounded-md border border-slate-200 text-sm">
+    <details class="rounded-md border border-slate-200 text-sm" onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary class="cursor-pointer px-3 py-2 font-medium">Choisir un lieu pas à pas</summary>
       <div class="grid grid-cols-2 gap-2 px-3 pb-3">
         <Select
@@ -54,7 +59,7 @@ export default function Picker() {
         />
         <Select
           id="choix-commune" label="Commune" placeholder="Toutes" value={sel().commune ?? ''} disabled={!sel().dep}
-          options={(communes() ?? []).map((c) => ({ value: c.c, label: c.n })).sort(byLabel)}
+          options={communeOptions(communes() ?? null)}
           onChange={pick('commune', { level: 'departement', code: sel().dep ?? '' })}
         />
         <Select
@@ -63,7 +68,7 @@ export default function Picker() {
           onChange={pick('section', { level: 'commune', code: sel().commune ?? '' })}
         />
         <Select
-          id="choix-parcelle" label="Parcelle" placeholder={cadastre.loading ? 'Chargement…' : 'Toutes'} value={sel().parcelle ?? ''} disabled={!sel().section}
+          id="choix-parcelle" label="Parcelle" placeholder={parcelOptions.loading ? 'Chargement…' : 'Toutes'} value={sel().parcelle ?? ''} disabled={!sel().section}
           options={parcels().map((p) => ({ value: p.id, label: p.numero }))}
           onChange={(id) => {
             const p = parcels().find((x) => x.id === id);
@@ -72,7 +77,7 @@ export default function Picker() {
           }}
         />
       </div>
-      <Show when={sel().section && !cadastre.loading && parcels().length === 0}>
+      <Show when={open() && sel().section && !parcelOptions.loading && parcels().length === 0}>
         <p class="px-3 pb-3 text-xs text-slate-500">Liste des parcelles indisponible pour cette section.</p>
       </Show>
     </details>

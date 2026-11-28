@@ -53,9 +53,9 @@ export function forParcel(ms: Mutation[], parcel: string): Mutation[] {
   return ms.filter((m) => m.parcels.includes(parcel));
 }
 
-/** Sales of the section that do not involve the given parcel. */
-export function forNeighbours(ms: Mutation[], parcel: string): Mutation[] {
-  return ms.filter((m) => !m.parcels.includes(parcel));
+/** Other parcels sold in the same transactions as this parcel. */
+export function otherParcels(sales: Mutation[], parcel: string): string[] {
+  return [...new Set(sales.flatMap((m) => m.parcels))].filter((id) => id !== parcel);
 }
 
 export function matchesFiltre(m: Mutation, f: Filtre): boolean {

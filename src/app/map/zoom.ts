@@ -1,4 +1,4 @@
-import { LEVELS, ancestors, depOfCommune, type Level } from '../codes';
+import { LEVELS, ancestors, depOfCommune, isAncestor, type Level, type Selection } from '../codes';
 
 const DENSE_DEPS = ['75', '92', '93', '94'];
 const DENSE_COMMUNES = ['751', '132', '693']; // Paris, Marseille, Lyon arrondissements
@@ -18,12 +18,18 @@ export function flyZoom(level: Level, code: string): number {
   }
 }
 
-/** Deepest level that makes sense at a zoom; zooming out past it goes back up. */
+/** Deepest level that makes sense at a zoom; zooming out past it goes back up. Thresholds of the original site. */
 export function maxLevelAt(zoom: number): Level {
-  if (zoom < 7.5) return 'fra';
-  if (zoom < 10.5) return 'departement';
-  if (zoom < 13) return 'commune';
+  if (zoom < 8) return 'fra';
+  if (zoom < 11) return 'departement';
+  if (zoom < 14) return 'commune';
   return 'parcelle';
+}
+
+/** Level that zooming in to this zoom drills down to (a parcel is only ever chosen by hand). */
+export function levelForZoom(zoom: number): Exclude<Level, 'parcelle'> {
+  const max = maxLevelAt(zoom);
+  return max === 'parcelle' ? 'section' : max;
 }
 
 /** The ancestor selection to fall back to at this zoom, or null to stay. */
@@ -34,4 +40,23 @@ export function demote(level: Level, code: string, zoom: number): { level: Level
   if (max === 'fra') return { level: 'fra', code: '' };
   if (max === 'departement') return { level: 'departement', code: a.dep! };
   return { level: 'commune', code: a.commune! };
+}
+
+export type ViewAction = 'none' | 'france' | 'zoomOut' | 'locate';
+
+/**
+ * What the map should do when the selection changes from outside it
+ * (page load, breadcrumb, search, picker, table).
+ * - first load: keep the view the URL carries, otherwise go to the selection;
+ * - back up to an ancestor: zoom out if the map is deeper than that level;
+ * - anything else: find the place and go there.
+ */
+export function viewAction(prev: Selection | null, next: Selection, zoom: number, hasUrlView: boolean): ViewAction {
+  if (prev === null) return hasUrlView || next.level === 'fra' ? 'none' : 'locate';
+  if (prev.level === next.level && prev.code === next.code) return 'none';
+  if (isAncestor(next, prev)) {
+    if (LEVELS.indexOf(maxLevelAt(zoom)) <= LEVELS.indexOf(next.level)) return 'none';
+    return next.level === 'fra' ? 'france' : 'zoomOut';
+  }
+  return 'locate';
 }

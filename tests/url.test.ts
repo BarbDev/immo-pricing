@@ -36,9 +36,21 @@ test('level and code must agree, otherwise France', () => {
   expect(parseQuery('?level=departement&code=2A')).toMatchObject({ level: 'departement', code: '2A' });
 });
 
-test('bad numbers become null', () => {
-  expect(parseQuery('?lat=abc&lng=4&zoom=x')).toMatchObject({ lat: null, lng: 4, zoom: null });
-  expect(parseQuery('?lat=&zoom=Infinity')).toMatchObject({ lat: null, zoom: null });
+test('a view is all-or-nothing: one bad number drops lat, lng and zoom', () => {
+  expect(parseQuery('?lat=abc&lng=4&zoom=x')).toMatchObject({ lat: null, lng: null, zoom: null });
+  expect(parseQuery('?lat=46.6')).toMatchObject({ lat: null, lng: null, zoom: null });
+  expect(parseQuery('?lat=&lng=2&zoom=Infinity')).toMatchObject({ lat: null, lng: null, zoom: null });
+  expect(parseQuery('?lat=46.6&lng=2.5&zoom=6')).toMatchObject({ lat: 46.6, lng: 2.5, zoom: 6 });
+});
+
+test('out-of-range coordinates are dropped', () => {
+  const none = { lat: null, lng: null, zoom: null };
+  expect(parseQuery('?lat=120&lng=2&zoom=6')).toMatchObject(none);
+  expect(parseQuery('?lat=-91&lng=2&zoom=6')).toMatchObject(none);
+  expect(parseQuery('?lat=46&lng=200&zoom=6')).toMatchObject(none);
+  expect(parseQuery('?lat=46&lng=2&zoom=40')).toMatchObject(none);
+  expect(parseQuery('?lat=46&lng=2&zoom=-1')).toMatchObject(none);
+  expect(parseQuery('?lat=-20.9&lng=55.4&zoom=9')).toMatchObject({ lat: -20.9, lng: 55.4, zoom: 9 });
 });
 
 test('numbers are rounded when written', () => {

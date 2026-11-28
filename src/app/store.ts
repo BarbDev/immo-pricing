@@ -1,9 +1,13 @@
+import { createSignal } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import type { Filtre, Level } from './codes';
 import { DEFAULT_STATE, parseQuery, toQuery, type AppState, type Onglet } from './url';
 
 const [state, setState] = createStore<AppState>({ ...DEFAULT_STATE });
 export { state };
+
+/** Parcels sold together with the selected parcel, tinted on the map. Not part of the URL. */
+export const [adjacentParcels, setAdjacentParcels] = createSignal<string[]>([]);
 
 function writeUrl(push: boolean) {
   const url = `${location.pathname}?${toQuery(state)}`;

@@ -1,10 +1,12 @@
-import { For, Show, createMemo, createResource } from 'solid-js';
+import { For, Show, createEffect, createMemo, createResource, onCleanup, type Resource } from 'solid-js';
 import { dpeCopro, locate, sectionSales } from '../api';
 import { dateFr, entier, euros } from '../format';
-import { select, state } from '../store';
-import { forNeighbours, forParcel, groupSales, linkCards, matchesFiltre, type Mutation } from './sales';
+import { select, setAdjacentParcels, state } from '../store';
+import { forParcel, groupSales, linkCards, matchesFiltre, otherParcels, type Mutation } from './sales';
 
-const NEIGHBOURS_SHOWN = 30;
+// A resource keeps its previous value while it reloads: never show that under the new selection.
+const current = <T,>(r: Resource<T>): T | undefined => (r.loading ? undefined : r());
+const shortId = (parcel: string) => `${parcel.slice(5, 10).replace(/^0+/, '')} ${parcel.slice(10).replace(/^0+/, '')}`;
 
 const COPRO_FIELDS: [string, string][] = [
   ['nom_usage_copropriete', "Nom d'usage de la copropriété"],
@@ -37,8 +39,9 @@ function Facts(props: { item: Record<string, unknown>; fields: [string, string][
   );
 }
 
-function SaleCard(props: { sale: Mutation; onOpen?: () => void }) {
+function SaleCard(props: { sale: Mutation; parcel: string }) {
   const m = () => props.sale;
+  const others = () => m().parcels.filter((id) => id !== props.parcel);
   return (
     <li class="rounded-md border border-slate-200 p-3 text-sm">
       <div class="flex items-baseline justify-between gap-2">
@@ -58,10 +61,20 @@ function SaleCard(props: { sale: Mutation; onOpen?: () => void }) {
         </For>
         <For each={m().land}>{(l) => <li class="text-slate-600">Terrain ({l.nature}) — {entier(l.surface)} m²</li>}</For>
       </ul>
-      <Show when={props.onOpen}>
-        <button type="button" class="mt-1 text-xs underline decoration-slate-300 hover:text-slate-900" onClick={props.onOpen}>
-          Voir la parcelle {m().parcels[0].slice(10).replace(/^0+/, '')}
-        </button>
+      <Show when={others().length}>
+        <p class="mt-2 text-xs text-slate-600">
+          Cette vente porte sur plusieurs parcelles. Parcelles complémentaires :{' '}
+          <For each={others()}>
+            {(id, i) => (
+              <>
+                <Show when={i() > 0}>, </Show>
+                <button type="button" class="underline decoration-slate-300 hover:text-slate-900" onClick={() => select('parcelle', id)}>
+                  {shortId(id)}
+                </button>
+              </>
+            )}
+          </For>
+        </p>
       </Show>
     </li>
   );
@@ -74,13 +87,18 @@ export default function Parcel(props: { communeName: string }) {
   const [extra] = createResource(parcel, dpeCopro);
   const [position] = createResource(parcel, (p) => locate('parcelle', p));
 
-  const sales = createMemo(() => groupSales(rows() ?? []).filter((m) => matchesFiltre(m, state.filtre)));
-  const here = () => forParcel(sales(), parcel());
-  const nearby = () => forNeighbours(sales(), parcel());
-  const dpe = () => (extra()?.dpe ?? []).filter((d) => d.classe_bilan_dpe != null);
-  const copro = () => extra()?.copro ?? [];
+  const loading = () => rows.loading;
+  const here = createMemo(() =>
+    forParcel(groupSales(current(rows) ?? []), parcel()).filter((m) => matchesFiltre(m, state.filtre)));
+  const dpe = () => (current(extra)?.dpe ?? []).filter((d) => d.classe_bilan_dpe != null);
+  const copro = () => current(extra)?.copro ?? [];
+
+  // Parcels sold together with this one are tinted on the map.
+  createEffect(() => setAdjacentParcels(otherParcels(here(), parcel())));
+  onCleanup(() => setAdjacentParcels([]));
+
   const links = () => {
-    const p = position();
+    const p = current(position);
     return p ? linkCards({
       commune: parcel().slice(0, 5), communeName: props.communeName,
       lat: Number(p.lat.toFixed(5)), lng: Number(p.lng.toFixed(5)),
@@ -92,8 +110,11 @@ export default function Parcel(props: { communeName: string }) {
     <>
       <section>
         <h2 class="mb-2 text-sm font-medium">Ventes sur la parcelle</h2>
-        <Show when={here().length} fallback={<p class="text-sm text-slate-500">Aucune vente enregistrée</p>}>
-          <ul class="flex flex-col gap-2"><For each={here()}>{(m) => <SaleCard sale={m} />}</For></ul>
+        <Show
+          when={here().length}
+          fallback={<p class="text-sm text-slate-500">{loading() ? 'Chargement…' : 'Aucune vente enregistrée'}</p>}
+        >
+          <ul class="flex flex-col gap-2"><For each={here()}>{(m) => <SaleCard sale={m} parcel={parcel()} />}</For></ul>
         </Show>
       </section>
 
@@ -113,22 +134,6 @@ export default function Parcel(props: { communeName: string }) {
           <div class="flex flex-col gap-2"><For each={copro()}>{(c) => <Facts item={c} fields={COPRO_FIELDS} />}</For></div>
         </section>
       </Show>
-
-      <section>
-        <h2 class="mb-2 text-sm font-medium">Ventes à proximité (même section)</h2>
-        <Show when={nearby().length} fallback={<p class="text-sm text-slate-500">Aucune vente enregistrée</p>}>
-          <ul class="flex flex-col gap-2">
-            <For each={nearby().slice(0, NEIGHBOURS_SHOWN)}>
-              {(m) => <SaleCard sale={m} onOpen={() => select('parcelle', m.parcels[0])} />}
-            </For>
-          </ul>
-          <Show when={nearby().length > NEIGHBOURS_SHOWN}>
-            <p class="mt-2 text-xs text-slate-500">
-              {NEIGHBOURS_SHOWN} ventes les plus récentes sur {entier(nearby().length)} — la liste complète est dans l'onglet Tableau.
-            </p>
-          </Show>
-        </Show>
-      </section>
 
       <Show when={links().length}>
         <section>

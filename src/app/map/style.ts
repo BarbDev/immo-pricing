@@ -53,6 +53,9 @@ const dataLayers: LayerSpecification[] = [
   // Parcels that have recorded sales
   { id: 'parcelles_fill', type: 'fill', source: 'cadastre', 'source-layer': 'parcelles', minzoom: 14,
     filter: ['has', 'dvf'], paint: { 'fill-color': 'rgba(0, 0, 255, 0.2)' } },
+  // Parcels sold in the same transaction as the selected one
+  { id: 'parcelles_adjacentes', type: 'fill', source: 'cadastre', 'source-layer': 'parcelles', minzoom: 13,
+    filter: byCode('id'), paint: { 'fill-color': 'rgba(255, 0, 0, 0.35)' } },
   { id: 'parcelle_selected', type: 'fill', source: 'cadastre', 'source-layer': 'parcelles', minzoom: 13,
     filter: byCode('id'), paint: { 'fill-color': 'rgba(255, 0, 0, 0.5)' } },
   { id: 'parcelles_line', type: 'line', source: 'cadastre', 'source-layer': 'parcelles', minzoom: 14,

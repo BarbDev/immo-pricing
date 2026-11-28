@@ -3,6 +3,7 @@ import { csvUrl, departements, latest, salesPage, type Sale } from '../api';
 import { tableKey } from '../codes';
 import { dateFr, entier, euros } from '../format';
 import { select, state } from '../store';
+import { afterBatch, type PagingStatus } from './paging';
 
 const PAGE_SIZE = 20;
 
@@ -10,21 +11,21 @@ export default function Tableau() {
   const key = () => tableKey(state.level, state.code);
   const [deps] = createResource(departements);
   const [rows, setRows] = createSignal<Sale[]>([]);
-  const [status, setStatus] = createSignal<'idle' | 'loading' | 'done' | 'error'>('idle');
+  const [status, setStatus] = createSignal<PagingStatus>('idle');
   const load = latest(salesPage);
   let page = 0;
   let sentinel: HTMLDivElement | undefined;
 
   async function more() {
     const k = key();
-    if (!k || status() === 'loading' || status() === 'done') return;
+    if (!k || status() === 'loading' || status() === 'done' || status() === 'error') return;
     setStatus('loading');
     const batch = await load(k.key, k.code, page + 1);
     if (batch === undefined) return; // the selection changed meanwhile
-    if (batch === null) { setStatus(page === 0 ? 'error' : 'done'); return; }
+    setStatus(afterBatch(batch, PAGE_SIZE));
+    if (batch === null) return;
     page += 1;
     setRows([...rows(), ...batch]);
-    setStatus(batch.length < PAGE_SIZE ? 'done' : 'idle');
     // Re-observe: an observer only reports changes, and the end of the list may still be on screen.
     if (sentinel && status() === 'idle') { observer.unobserve(sentinel); observer.observe(sentinel); }
   }
@@ -106,7 +107,11 @@ export default function Tableau() {
           </table>
           <div ref={(el) => { sentinel = el; observer.observe(el); }} class="px-3 py-3 text-center text-sm text-slate-500" aria-live="polite">
             <Show when={status() === 'loading'}>Chargement…</Show>
-            <Show when={status() === 'error' || (status() === 'done' && rows().length === 0)}>Pas de données</Show>
+            <Show when={status() === 'done' && rows().length === 0}>Pas de données</Show>
+            <Show when={status() === 'error'}>
+              Le chargement a échoué.{' '}
+              <button type="button" class="underline" onClick={() => { setStatus('idle'); more(); }}>Réessayer</button>
+            </Show>
             <Show when={status() === 'done' && rows().length > 0}>{entier(rows().length)} lignes — fin de la liste</Show>
           </div>
         </div>

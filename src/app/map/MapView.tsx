@@ -6,19 +6,20 @@ import {
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import { createEffect, createSignal, on, onCleanup, onMount } from 'solid-js';
 import { children, departements, latest, locate, type Stat } from '../api';
-import { MEDIAN_FIELD, NO_DATA_DEPS, ancestors, type Filtre, type Level } from '../codes';
+import {
+  LEVELS, MEDIAN_FIELD, NO_DATA_DEPS, WHOLE_CITIES, ancestors, levelOfCode,
+  type Filtre, type Level, type Selection,
+} from '../codes';
 import { eurosM2 } from '../format';
-import { select, setView, state } from '../store';
+import { adjacentParcels, select, setView, state } from '../store';
 import Legend from './Legend';
 import { buildScale, matchExpression, type Scale } from './scale';
 import { style } from './style';
-import { demote, flyZoom } from './zoom';
+import { demote, flyZoom, levelForZoom, viewAction } from './zoom';
 
 setWorkerUrl(workerUrl);
 
 const FRANCE = { lat: 46.6, lng: 2.5 };
-// Whole-city features of Paris, Lyon and Marseille: DVF only knows their arrondissements.
-const WHOLE_CITIES = ['75056', '69123', '13055'];
 const PARCEL_SALE_PROP: Record<Exclude<Filtre, 'tous'>, string> = {
   maison: 'vente_maison', appartement: 'vente_appartement', local: 'vente_local',
 };
@@ -89,7 +90,7 @@ export default function MapView() {
     };
     setScales({
       epci: paint('epcis_fill', epciRows(), 'code'),
-      commune: paint('communes_fill', communeRows(), 'code'),
+      commune: paint('communes_fill', communeRows()?.filter((r) => !WHOLE_CITIES.includes(r.c)) ?? null, 'code'),
       section: paint('sections_fill', sectionRows(), 'id'),
     });
   });
@@ -101,8 +102,12 @@ export default function MapView() {
     const eq = (key: string, value: string): FilterSpecification => ['==', ['get', key], value];
     map.setFilter('dep_mask', eq('code', dep));
     map.setFilter('sel_dep', eq('code', commune ? '' : dep));
-    map.setFilter('communes_fill', eq('departement', dep));
-    map.setFilter('communes_line', eq('departement', dep));
+    // The whole-city polygons of Paris, Lyon and Marseille would cover their arrondissements.
+    const communesOfDep: FilterSpecification =
+      ['all', ['==', ['get', 'departement'], dep], ['!', ['in', ['get', 'code'], ['literal', WHOLE_CITIES]]]];
+    map.setFilter('communes_fill', communesOfDep);
+    map.setFilter('communes_line', communesOfDep);
+    map.setFilter('parcelles_adjacentes', ['in', ['get', 'id'], ['literal', parcelle ? adjacentParcels() : []]]);
     map.setFilter('com_mask', eq('code', commune));
     map.setFilter('sel_com', eq('code', section ? '' : commune));
     map.setFilter('sections_fill', eq('commune', commune));
@@ -119,33 +124,40 @@ export default function MapView() {
     map.setLayoutProperty('ortho', 'visibility', ortho() ? 'visible' : 'none');
   });
 
-  // Keep the view in step with the URL (history, breadcrumb, deep links)
+  // Keep the view in step with the URL (history, breadcrumb, deep links, search, picker)
+  let shown: Selection | null = null;
+  // Read before the map exists: its first resize writes a view into the store.
+  const urlHadView = state.lat !== null;
   createEffect(on(() => [state.level, state.code, state.lat, state.lng, state.zoom, ready()] as const,
-    ([level, code, lat, lng, zoom], prev) => {
+    ([level, code, lat, lng, zoom]) => {
       if (!ready() || !map) return;
+      const previous = shown;
+      const next: Selection = { level, code };
+      shown = next;
       const c = map.getCenter();
-      const viewDiffers = lat !== null && lng !== null && zoom !== null
+      const hasView = lat !== null && lng !== null && zoom !== null;
+      const viewDiffers = hasView
         && (Math.abs(c.lat - lat) > 1e-4 || Math.abs(c.lng - lng) > 1e-4 || Math.abs(map.getZoom() - zoom) > 0.01);
       if (viewDiffers) {
+        // history navigation: the URL says where to look
         quiet = true;
         map.jumpTo({ center: [lng!, lat!], zoom: zoom! });
         return;
       }
-      const selectionChanged = !prev || prev[0] !== level || prev[1] !== code || !prev[5];
-      if (!selectionChanged || ownSelection) return;
-      const z = map.getZoom();
-      if (level === 'fra') {
-        if (demote('departement', '00', z) === null) fly(FRANCE.lat, FRANCE.lng, flyZoom('fra', ''));
-      } else if (demote(level, code, z)) {
-        // too far out to show this level: go to it
-        const expected = `${level}:${code}`;
-        locate(level, code).then((p) => {
-          if (p && `${state.level}:${state.code}` === expected) fly(p.lat, p.lng, flyZoom(level, code));
-        });
-      } else if (z > flyZoom(level, code) + 1.5 && level !== 'parcelle') {
-        // came back up (breadcrumb): zoom out to see the whole area
-        quiet = true;
-        map.zoomTo(flyZoom(level, code));
+      if (ownSelection) return;
+      switch (viewAction(previous, next, map.getZoom(), urlHadView)) {
+        case 'france':
+          fly(FRANCE.lat, FRANCE.lng, flyZoom('fra', ''));
+          break;
+        case 'zoomOut':
+          quiet = true;
+          map.zoomTo(flyZoom(level, code));
+          break;
+        case 'locate':
+          locate(level, code).then((p) => {
+            if (p && state.level === level && state.code === code) fly(p.lat, p.lng, flyZoom(level, code));
+          });
+          break;
       }
     }));
 
@@ -262,21 +274,37 @@ export default function MapView() {
     });
 
     let lastZoom = m.getZoom();
+    let drillDown = false;
+    const selectOwn = (level: Level, code: string) => {
+      ownSelection = true;
+      select(level, code);
+      ownSelection = false;
+    };
     m.on('moveend', () => {
       const c = m.getCenter().wrap();
       const zoom = m.getZoom();
-      // Only a zoom-out made by the user goes back up a level (not our own flights, not a resize).
+      // Only the user's own zooming changes the level (not our flights, not a resize).
       const zoomedOut = !quiet && zoom < lastZoom - 0.01;
+      drillDown = !quiet && zoom > lastZoom + 0.01;
       quiet = false;
       lastZoom = zoom;
       // View first: the selection change below must see the store agreeing with the map.
       setView(c.lat, c.lng, zoom);
       const up = zoomedOut ? demote(state.level, state.code, zoom) : null;
-      if (up) {
-        ownSelection = true;
-        select(up.level, up.code);
-        ownSelection = false;
-      }
+      if (up) selectOwn(up.level, up.code);
+    });
+
+    // Zooming in drills down to the area at the centre of the map, once its tiles are there.
+    m.on('idle', () => {
+      if (!drillDown) return;
+      drillDown = false;
+      const want = levelForZoom(m.getZoom());
+      if (LEVELS.indexOf(want) <= LEVELS.indexOf(state.level)) return;
+      const feats = m.queryRenderedFeatures(m.project(m.getCenter()), { layers: ['sec_hit', 'com_hit', 'dep_hit'] });
+      const code = want === 'section' ? feats.find((f) => f.layer.id === 'sec_hit')?.properties.id
+        : want === 'commune' ? feats.find((f) => f.layer.id === 'com_hit' && !WHOLE_CITIES.includes(f.properties.code))?.properties.code
+        : feats.find((f) => f.layer.id === 'dep_hit')?.properties.code;
+      if (typeof code === 'string' && levelOfCode(code) === want) selectOwn(want, code);
     });
 
     const observer = new ResizeObserver(() => m.resize());

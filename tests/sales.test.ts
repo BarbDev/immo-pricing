@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import type { Sale } from '../src/app/api';
-import { forNeighbours, forParcel, groupSales, linkCards, matchesFiltre } from '../src/app/panel/sales';
+import { forParcel, groupSales, linkCards, matchesFiltre, otherParcels } from '../src/app/panel/sales';
 
 const base = {
   nature_mutation: 'Vente', adresse_numero: 12, adresse_suffixe: null, adresse_nom_voie: 'RUE DU BIEF',
@@ -53,12 +53,17 @@ test('groupSales of nothing is empty', () => {
   expect(groupSales([])).toEqual([]);
 });
 
-test('forParcel and forNeighbours split a section by parcel', () => {
+test('forParcel keeps the sales involving a parcel', () => {
   const ms = groupSales(rows);
   expect(forParcel(ms, P1249).map((m) => m.id)).toEqual(['C', 'B']);
-  expect(forNeighbours(ms, P1249).map((m) => m.id)).toEqual(['A']);
   expect(forParcel(ms, P226).map((m) => m.id)).toEqual(['A']);
-  expect(forNeighbours(ms, P226).map((m) => m.id)).toEqual(['C', 'B']);
+});
+
+test('otherParcels lists the parcels sold together with this one', () => {
+  const ms = groupSales(rows);
+  expect(otherParcels(forParcel(ms, P226), P226)).toEqual([P227]);
+  expect(otherParcels(forParcel(ms, P1249), P1249)).toEqual([]);
+  expect(otherParcels([], P226)).toEqual([]);
 });
 
 test('matchesFiltre looks at the kind of property sold', () => {

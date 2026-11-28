@@ -40,19 +40,21 @@ export type TableKey = 'dep' | 'com' | 'section' | 'parcelle';
 const cache = new Map<string, Promise<unknown>>();
 export function clearCache() { cache.clear(); }
 
+async function fetchJson<T>(url: string): Promise<T | null> {
+  try {
+    const res = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS) });
+    if (!res.ok) return null;
+    return (await res.json()) as T;
+  } catch {
+    return null;
+  }
+}
+
 /** GET JSON, cached by URL. Resolves null on any failure; failures are not cached. */
 export function getJson<T>(url: string): Promise<T | null> {
   const hit = cache.get(url);
   if (hit) return hit as Promise<T | null>;
-  const request = (async () => {
-    try {
-      const res = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS) });
-      if (!res.ok) return null;
-      return (await res.json()) as T;
-    } catch {
-      return null;
-    }
-  })();
+  const request = fetchJson<T>(url);
   cache.set(url, request);
   request.then((value) => { if (value === null) cache.delete(url); });
   return request;
@@ -186,8 +188,9 @@ export function communesOf(dep: string): Promise<{ code: string; nom: string }[]
   return getJson(`${GEO}/departements/${dep}/communes?fields=nom,code`);
 }
 
+/** Sections or parcels of a commune. Not cached: a city's parcel list is tens of megabytes. */
 export function cadastreList(commune: string, kind: 'sections' | 'parcelles'): Promise<FeatureCollection | null> {
-  return getJson(`${CADASTRE}/communes/${commune}/geojson/${kind}`);
+  return fetchJson(`${CADASTRE}/communes/${commune}/geojson/${kind}`);
 }
 
 async function communeCentre(insee: string): Promise<{ lat: number; lng: number } | null> {

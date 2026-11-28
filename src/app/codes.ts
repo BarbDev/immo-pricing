@@ -7,6 +7,9 @@ export const FILTRES: Filtre[] = ['tous', 'maison', 'appartement', 'local'];
 /** Départements absent from DVF (Alsace-Moselle land registry, Mayotte). */
 export const NO_DATA_DEPS = ['57', '67', '68', '976'];
 
+/** Paris, Lyon and Marseille as whole communes. Sales and cadastre are keyed by their arrondissements. */
+export const WHOLE_CITIES = ['75056', '69123', '13055'];
+
 export const MEDIAN_FIELD = { tous: 'm_am', maison: 'm_m', appartement: 'm_a', local: 'm_l' } as const;
 export const COUNT_FIELD = { tous: 'am', maison: 'm', appartement: 'a', local: 'l' } as const;
 export const DISTRIBUTION_KEY = {
@@ -56,4 +59,15 @@ export function tableKey(level: Level, code: string): { key: 'dep' | 'com' | 'se
     case 'section': return { key: 'section', code };
     case 'parcelle': return { key: 'parcelle', code };
   }
+}
+
+export interface Selection { level: Level; code: string }
+
+/** True when `a` strictly contains `b` (France contains everything). */
+export function isAncestor(a: Selection, b: Selection): boolean {
+  if (LEVELS.indexOf(a.level) >= LEVELS.indexOf(b.level)) return false;
+  if (a.level === 'fra') return true;
+  const up = ancestors(b.level, b.code);
+  const atLevel = { departement: up.dep, commune: up.commune, section: up.section, parcelle: up.parcelle }[a.level];
+  return atLevel === a.code;
 }

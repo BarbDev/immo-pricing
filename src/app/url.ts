@@ -21,10 +21,10 @@ function oneOf<T extends string>(list: T[], value: string | null, fallback: T): 
   return list.includes(value as T) ? (value as T) : fallback;
 }
 
-function num(value: string | null): number | null {
+function num(value: string | null, min: number, max: number): number | null {
   if (value === null || value.trim() === '') return null;
   const n = Number(value);
-  return Number.isFinite(n) ? n : null;
+  return Number.isFinite(n) && n >= min && n <= max ? n : null;
 }
 
 export function parseQuery(search: string): AppState {
@@ -32,14 +32,15 @@ export function parseQuery(search: string): AppState {
   const code = p.get('code') ?? '';
   const level = oneOf(LEVELS, p.get('level'), 'fra');
   const coherent = level !== 'fra' && levelOfCode(code) === level;
+  // A view is only usable whole: a missing or impossible number drops all three.
+  const view = { lat: num(p.get('lat'), -90, 90), lng: num(p.get('lng'), -180, 180), zoom: num(p.get('zoom'), 0, 24) };
+  const whole = view.lat !== null && view.lng !== null && view.zoom !== null;
   return {
     onglet: oneOf(ONGLETS, p.get('onglet'), 'carte'),
     filtre: oneOf(FILTRES, p.get('filtre'), 'tous'),
     level: coherent ? level : 'fra',
     code: coherent ? code : '',
-    lat: num(p.get('lat')),
-    lng: num(p.get('lng')),
-    zoom: num(p.get('zoom')),
+    ...(whole ? view : { lat: null, lng: null, zoom: null }),
   };
 }
 

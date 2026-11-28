@@ -203,3 +203,11 @@ test('locate is null for France and on failure', async () => {
   expect(await api.locate('fra', '')).toBeNull();
   expect(await api.locate('commune', '99999')).toBeNull();
 });
+
+test('the large cadastre parcel list is not kept in the cache', async () => {
+  const url = 'https://cadastre.data.gouv.fr/bundler/cadastre-etalab/communes/71522/geojson/parcelles';
+  routes[url] = json({ type: 'FeatureCollection', features: [] });
+  await api.cadastreList('71522', 'parcelles');
+  await api.cadastreList('71522', 'parcelles');
+  expect(calls).toEqual([url, url]);
+});
