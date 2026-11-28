@@ -11,7 +11,7 @@ import {
   type Filtre, type Level, type Selection,
 } from '../codes';
 import { eurosM2 } from '../format';
-import { adjacentParcels, select, setView, state } from '../store';
+import { adjacentParcels, comparableParcels, select, setView, state } from '../store';
 import Legend from './Legend';
 import { buildScale, matchExpression, type Scale } from './scale';
 import { style } from './style';
@@ -50,6 +50,22 @@ export function goTo(level: Level, code: string, at?: { lat: number; lng: number
   } else {
     select(level, code);
   }
+}
+
+/** Show one comparable sale's parcel without changing the selection. */
+export function focusParcel(parcel: string, at: { lat: number; lng: number } | null) {
+  if (!map) return;
+  map.setFilter('comparable_focus', ['==', ['get', 'id'], parcel]);
+  if (!at) return;
+  quiet = true;
+  map.easeTo({ center: [at.lng, at.lat], zoom: Math.max(map.getZoom(), 16) });
+}
+
+/** Cadastral area (m²) of a parcel, when its map tile is loaded. */
+export function parcelArea(parcel: string): number | null {
+  const found = map?.querySourceFeatures('cadastre', { sourceLayer: 'parcelles', filter: ['==', ['get', 'id'], parcel] })[0];
+  const area = Number(found?.properties.contenance);
+  return Number.isFinite(area) && area > 0 ? area : null;
 }
 
 export default function MapView() {
@@ -107,6 +123,8 @@ export default function MapView() {
       ['all', ['==', ['get', 'departement'], dep], ['!', ['in', ['get', 'code'], ['literal', WHOLE_CITIES]]]];
     map.setFilter('communes_fill', communesOfDep);
     map.setFilter('communes_line', communesOfDep);
+    map.setFilter('comparables', ['in', ['get', 'id'], ['literal', parcelle ? comparableParcels() : []]]);
+    map.setFilter('comparable_focus', eq('id', ''));
     map.setFilter('parcelles_adjacentes', ['in', ['get', 'id'], ['literal', parcelle ? adjacentParcels() : []]]);
     map.setFilter('com_mask', eq('code', commune));
     map.setFilter('sel_com', eq('code', section ? '' : commune));

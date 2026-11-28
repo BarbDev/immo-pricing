@@ -211,3 +211,30 @@ test('the large cadastre parcel list is not kept in the cache', async () => {
   await api.cadastreList('71522', 'parcelles');
   expect(calls).toEqual([url, url]);
 });
+
+test('dpeClasses reports the distinct energy classes of each parcel once', async () => {
+  const dpe = (list: (string | null)[]) => json({ data: { dpe: list.map((c) => ({ classe_bilan_dpe: c })), copro: [] } });
+  routes[`${DVF}/dpe-copro/P1`] = dpe(['C', 'C']);
+  routes[`${DVF}/dpe-copro/P2`] = json({ error: 'boom' }, 500);
+  routes[`${DVF}/dpe-copro/P3`] = dpe([null, 'B', 'A']);
+  const got: Record<string, string[]> = {};
+  await api.dpeClasses(['P1', 'P2', 'P1', 'P3'], (parcel, classes) => { got[parcel] = classes; });
+  expect(got).toEqual({ P1: ['C'], P2: [], P3: ['A', 'B'] });
+  expect(calls.filter((u) => u.endsWith('/P1'))).toHaveLength(1);
+});
+
+test('dpeClasses never has more than four requests in flight', async () => {
+  let inFlight = 0;
+  let peak = 0;
+  vi.stubGlobal('fetch', async () => {
+    inFlight += 1;
+    peak = Math.max(peak, inFlight);
+    await new Promise((r) => setTimeout(r, 5));
+    inFlight -= 1;
+    return new Response(JSON.stringify({ data: { dpe: [], copro: [] } }));
+  });
+  const seen: string[] = [];
+  await api.dpeClasses(Array.from({ length: 10 }, (_, i) => `Q${i}`), (p) => seen.push(p));
+  expect(peak).toBe(4);
+  expect(seen).toHaveLength(10);
+});

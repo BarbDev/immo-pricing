@@ -37,6 +37,9 @@ export function setOnglet(onglet: Onglet) {
   writeUrl(true);
 }
 
+/** Parcels of the comparable sales shown by the estimator, tinted on the map. Not part of the URL. */
+export const [comparableParcels, setComparableParcels] = createSignal<string[]>([]);
+
 /** Estimator inputs replace the history entry, like typing in a form. */
 export function setEstimate(values: Partial<EstimatorFields>) {
   setState(values);

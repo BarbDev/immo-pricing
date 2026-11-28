@@ -213,3 +213,22 @@ export async function locate(level: Level, code: string): Promise<{ lat: number;
   }
   return communeCentre(code.slice(0, 5));
 }
+
+const DPE_PARALLEL = 4;
+
+/**
+ * Energy classes of the buildings on each parcel. There is no bulk endpoint,
+ * so parcels are asked one by one, a few at a time; `onResult` is called as
+ * each answer arrives (an empty list when unknown or on failure).
+ */
+export async function dpeClasses(parcels: string[], onResult: (parcel: string, classes: string[]) => void): Promise<void> {
+  const queue = [...new Set(parcels)];
+  const worker = async () => {
+    for (let parcel = queue.shift(); parcel !== undefined; parcel = queue.shift()) {
+      const data = await dpeCopro(parcel);
+      const classes = (data?.dpe ?? []).map((d) => d.classe_bilan_dpe).filter((c): c is string => typeof c === 'string');
+      onResult(parcel, [...new Set(classes)].sort());
+    }
+  };
+  await Promise.all(Array.from({ length: DPE_PARALLEL }, worker));
+}
