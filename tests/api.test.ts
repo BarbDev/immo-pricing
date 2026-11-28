@@ -1,0 +1,176 @@
+import { beforeEach, expect, test, vi } from 'vitest';
+import * as api from '../src/app/api';
+
+const DVF = 'https://dvf-api.data.gouv.fr';
+let routes: Record<string, () => Response | Promise<Response>>;
+let calls: string[];
+
+const json = (body: unknown, status = 200) => () =>
+  new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+
+beforeEach(() => {
+  routes = {};
+  calls = [];
+  api.clearCache();
+  vi.stubGlobal('fetch', async (url: string) => {
+    calls.push(url);
+    const route = routes[url];
+    if (!route) return new Response('not found', { status: 404 });
+    return route();
+  });
+});
+
+test('series unwraps the data envelope for each level', async () => {
+  routes[`${DVF}/section/715220000B`] = json({ data: [{ c: '715220000B', d: '2021-07' }] });
+  routes[`${DVF}/nation/mois`] = json({ data: [{ c: 'nation' }] });
+  routes[`${DVF}/departement/71`] = json({ data: [{ c: '71' }] });
+  routes[`${DVF}/commune/71522`] = json({ data: [{ c: '71522' }] });
+  expect(await api.series('section', '715220000B')).toEqual([{ c: '715220000B', d: '2021-07' }]);
+  expect(await api.series('fra', '')).toEqual([{ c: 'nation' }]);
+  expect(await api.series('departement', '71')).toEqual([{ c: '71' }]);
+  expect(await api.series('commune', '71522')).toEqual([{ c: '71522' }]);
+});
+
+test('series for a parcel is its section series', async () => {
+  routes[`${DVF}/section/715220000B`] = json({ data: [{ c: '715220000B' }] });
+  expect(await api.series('parcelle', '715220000B1249')).toEqual([{ c: '715220000B' }]);
+});
+
+test('children picks the endpoint for the level', async () => {
+  routes[`${DVF}/epci`] = json({ data: [{ c: 'E' }] });
+  routes[`${DVF}/departement/71/communes`] = json({ data: [{ c: '71522' }] });
+  routes[`${DVF}/commune/71522/sections`] = json({ data: [{ c: '715220000B' }] });
+  expect(await api.children('fra', '')).toEqual([{ c: 'E' }]);
+  expect(await api.children('departement', '71')).toEqual([{ c: '71522' }]);
+  expect(await api.children('commune', '71522')).toEqual([{ c: '715220000B' }]);
+});
+
+test('children below commune is null without fetching', async () => {
+  expect(await api.children('section', '715220000B')).toBeNull();
+  expect(await api.children('parcelle', '715220000B1249')).toBeNull();
+  expect(calls).toEqual([]);
+});
+
+test('distribution uses "nation" for France and the section for a parcel', async () => {
+  routes[`${DVF}/distribution/nation`] = json({ code_geo: 'nation' });
+  routes[`${DVF}/distribution/715220000B`] = json({ code_geo: '715220000B' });
+  expect(await api.distribution('fra', '')).toEqual({ code_geo: 'nation' });
+  expect(await api.distribution('parcelle', '715220000B1249')).toEqual({ code_geo: '715220000B' });
+});
+
+test('sectionSales splits the parcel id into commune and section', async () => {
+  routes[`${DVF}/mutations/71522/0000B`] = json({ data: [{ id_mutation: 'x' }] });
+  expect(await api.sectionSales('715220000B1249')).toEqual([{ id_mutation: 'x' }]);
+});
+
+test('dpeCopro unwraps data', async () => {
+  routes[`${DVF}/dpe-copro/715220000B1249`] = json({ data: { dpe: [], copro: [{ a: 1 }] } });
+  expect(await api.dpeCopro('715220000B1249')).toEqual({ dpe: [], copro: [{ a: 1 }] });
+});
+
+test('salesPage and csvUrl build the table endpoints', async () => {
+  routes[`${DVF}/dvf?com=71522&page=2`] = json({ data: [{ id_mutation: 'y' }] });
+  expect(await api.salesPage('com', '71522', 2)).toEqual([{ id_mutation: 'y' }]);
+  expect(api.csvUrl('com', '71522')).toBe(`${DVF}/dvf/csv/?com=71522`);
+});
+
+test('a URL is fetched once', async () => {
+  routes[`${DVF}/epci`] = json({ data: [] });
+  await api.children('fra', '');
+  await api.children('fra', '');
+  expect(calls).toEqual([`${DVF}/epci`]);
+});
+
+test('concurrent calls share one request', async () => {
+  routes[`${DVF}/epci`] = json({ data: [] });
+  await Promise.all([api.children('fra', ''), api.children('fra', '')]);
+  expect(calls.length).toBe(1);
+});
+
+test('failures resolve null and are retried next time', async () => {
+  const url = `${DVF}/departement/71`;
+  routes[url] = json({ error: 'boom' }, 500);
+  expect(await api.series('departement', '71')).toBeNull();
+  routes[url] = () => { throw new TypeError('network down'); };
+  expect(await api.series('departement', '71')).toBeNull();
+  routes[url] = () => new Response('<html>oops</html>', { status: 200 });
+  expect(await api.series('departement', '71')).toBeNull();
+  routes[url] = json({ data: [{ c: '71' }] });
+  expect(await api.series('departement', '71')).toEqual([{ c: '71' }]);
+  expect(calls.length).toBe(4);
+});
+
+test('an envelope without a data array is no data', async () => {
+  routes[`${DVF}/departement/71`] = json({ message: 'nope' });
+  expect(await api.series('departement', '71')).toBeNull();
+});
+
+test('latest drops results of superseded calls', async () => {
+  const resolvers: ((v: string) => void)[] = [];
+  const slow = api.latest((_: string) => new Promise<string>((r) => resolvers.push(r)));
+  const first = slow('a');
+  const second = slow('b');
+  resolvers[1]('B');
+  resolvers[0]('A');
+  expect(await first).toBeUndefined();
+  expect(await second).toBe('B');
+});
+
+const GEOPF = 'https://data.geopf.fr/geocodage';
+
+test('searchPlaces maps communes, addresses and départements', async () => {
+  routes[`${GEOPF}/search/?q=simandre&limit=6`] = json({
+    features: [
+      { geometry: { coordinates: [4.987015, 46.611148] },
+        properties: { label: 'Simandre', type: 'municipality', citycode: '71522', context: '71, Saône-et-Loire' } },
+      { geometry: { coordinates: [2.36041, 48.8555] },
+        properties: { label: '10 Rue de Rivoli 75004 Paris', type: 'housenumber', citycode: '75104' } },
+    ],
+  });
+  routes['https://geo.api.gouv.fr/departements?nom=simandre&fields=nom,code&limit=2'] =
+    json([{ nom: 'Saône-et-Loire', code: '71' }]);
+  expect(await api.searchPlaces('simandre')).toEqual([
+    { label: 'Saône-et-Loire (71)', kind: 'departement', level: 'departement', code: '71', lat: null, lng: null },
+    { label: 'Simandre (71)', kind: 'commune', level: 'commune', code: '71522', lat: 46.611148, lng: 4.987015 },
+    { label: '10 Rue de Rivoli 75004 Paris', kind: 'adresse', level: 'commune', code: '75104', lat: 48.8555, lng: 2.36041 },
+  ]);
+});
+
+test('searchPlaces maps Paris, Lyon and Marseille as a whole to their département', async () => {
+  routes[`${GEOPF}/search/?q=paris&limit=6`] = json({
+    features: [{ geometry: { coordinates: [2.347, 48.859] },
+      properties: { label: 'Paris', type: 'municipality', citycode: '75056' } }],
+  });
+  const places = await api.searchPlaces('paris');
+  expect(places[0]).toMatchObject({ kind: 'commune', level: 'departement', code: '75' });
+});
+
+test('searchPlaces looks a parcel id up in the parcel index', async () => {
+  routes[`${GEOPF}/search?index=parcel&q=715220000B1249&limit=1`] = json({
+    features: [{ geometry: { coordinates: [4.988055, 46.608616] },
+      properties: { id: '715220000B1249', city: 'Simandre' } }],
+  });
+  expect(await api.searchPlaces(' 715220000b1249 ')).toEqual([
+    { label: 'Parcelle 715220000B1249 — Simandre', kind: 'parcelle', level: 'parcelle',
+      code: '715220000B1249', lat: 46.608616, lng: 4.988055 },
+  ]);
+});
+
+test('searchPlaces returns [] when everything fails', async () => {
+  expect(await api.searchPlaces('nowhere')).toEqual([]);
+});
+
+test('communeAt returns the commune under a point', async () => {
+  routes['https://geo.api.gouv.fr/communes?lat=46.6&lon=4.98&fields=nom,code,codeDepartement'] =
+    json([{ nom: 'Simandre', code: '71522', codeDepartement: '71' }]);
+  expect(await api.communeAt(46.6, 4.98)).toEqual({ code: '71522', nom: 'Simandre', dep: '71' });
+  expect(await api.communeAt(0, 0)).toBeNull();
+});
+
+test('communesOf and cadastreList hit their endpoints', async () => {
+  routes['https://geo.api.gouv.fr/departements/71/communes?fields=nom,code'] = json([{ nom: 'Simandre', code: '71522' }]);
+  routes['https://cadastre.data.gouv.fr/bundler/cadastre-etalab/communes/71522/geojson/sections'] =
+    json({ type: 'FeatureCollection', features: [] });
+  expect(await api.communesOf('71')).toEqual([{ nom: 'Simandre', code: '71522' }]);
+  expect(await api.cadastreList('71522', 'sections')).toEqual({ type: 'FeatureCollection', features: [] });
+});
