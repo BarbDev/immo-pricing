@@ -50,6 +50,9 @@ const dataLayers: LayerSpecification[] = [
     filter: byCode('commune'), paint: { 'fill-color': 'rgba(0,0,0,0)', 'fill-opacity': 0.8 } },
   line('sections_line', 'cadastre', 'sections', 0.6, 0.4),
 
+  // Every parcel is clickable, sold or not
+  { id: 'parcelles_hit', type: 'fill', source: 'cadastre', 'source-layer': 'parcelles', minzoom: 14,
+    paint: { 'fill-color': 'rgba(0,0,0,0)' } },
   // Parcels that have recorded sales
   { id: 'parcelles_fill', type: 'fill', source: 'cadastre', 'source-layer': 'parcelles', minzoom: 14,
     filter: ['has', 'dvf'], paint: { 'fill-color': 'rgba(0, 0, 255, 0.2)' } },

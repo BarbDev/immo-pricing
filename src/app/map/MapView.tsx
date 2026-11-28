@@ -11,7 +11,7 @@ import {
   type Filtre, type Level, type Selection,
 } from '../codes';
 import { eurosM2 } from '../format';
-import { adjacentParcels, comparableParcels, select, setView, state } from '../store';
+import { addMode, adjacentParcels, comparableParcels, select, setView, state, toggleGroup } from '../store';
 import Legend from './Legend';
 import { buildScale, matchExpression, type Scale } from './scale';
 import { style } from './style';
@@ -130,7 +130,7 @@ export default function MapView() {
     map.setFilter('sel_com', eq('code', section ? '' : commune));
     map.setFilter('sections_fill', eq('commune', commune));
     map.setFilter('sel_sec', eq('id', section));
-    map.setFilter('parcelle_selected', eq('id', parcelle));
+    map.setFilter('parcelle_selected', ['in', ['get', 'id'], ['literal', parcelle ? [parcelle, ...state.avec] : []]]);
     const sold: FilterSpecification = state.filtre === 'tous'
       ? ['has', 'dvf']
       : ['==', ['get', PARCEL_SALE_PROP[state.filtre]], 't'];
@@ -182,7 +182,7 @@ export default function MapView() {
   function targetAt(point: PointLike): Target | null {
     if (!map) return null;
     const z = map.getZoom();
-    const feats = map.queryRenderedFeatures(point, { layers: ['parcelles_fill', 'sec_hit', 'com_hit', 'dep_hit'] });
+    const feats = map.queryRenderedFeatures(point, { layers: ['parcelles_hit', 'sec_hit', 'com_hit', 'dep_hit'] });
     const pick = (layer: string): MapGeoJSONFeature | undefined => feats.find((f) =>
       f.layer.id === layer && !(layer === 'com_hit' && WHOLE_CITIES.includes(f.properties.code)));
     const { dep, commune } = selected();
@@ -191,7 +191,7 @@ export default function MapView() {
     const asCommune = (f: MapGeoJSONFeature): Target =>
       ({ level: 'commune', code: f.properties.code, name: f.properties.nom });
     if (z >= 14) {
-      const parcel = pick('parcelles_fill');
+      const parcel = pick('parcelles_hit');
       if (parcel) return { level: 'parcelle', code: parcel.properties.id, name: `Parcelle ${parcel.properties.id}` };
       const sec = pick('sec_hit');
       if (sec) return asSection(sec);
@@ -283,6 +283,12 @@ export default function MapView() {
       if (!ready()) return;
       const t = targetAt(e.point);
       if (!t || (t.level === state.level && t.code === state.code)) return;
+      // Ctrl/Cmd-click, or any click in add mode, edits the property instead of changing the selection.
+      const grouping = e.originalEvent.ctrlKey || e.originalEvent.metaKey || addMode();
+      if (grouping && state.level === 'parcelle' && t.level === 'parcelle') {
+        toggleGroup(t.code);
+        return;
+      }
       ownSelection = true;
       select(t.level, t.code);
       ownSelection = false;
