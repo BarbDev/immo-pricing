@@ -3,6 +3,7 @@ import { createStore, reconcile } from 'solid-js/store';
 import { cadastreList, children, dpeClasses, dpeCopro, latest, locate, parcelPoint, sectionSales, series, type Stat } from '../api';
 import { depOfCommune } from '../codes';
 import { entier, euros, eurosM2Fine } from '../format';
+import { totalArea } from '../group';
 import { focusParcel, parcelArea } from '../map/MapView';
 import { setComparableParcels, setEstimate, state } from '../store';
 import { MAX_LAND_AREA, MAX_LIVING_AREA } from '../url';
@@ -90,12 +91,25 @@ export default function Estimator() {
 
   createEffect(on(parcel, () => { setTouched({}); setInvalid({}); setSimilarClass(false); }));
 
+  // Land area of the whole property: the selected parcel and the parcels grouped with it.
+  const propertyArea = () => totalArea([parcel(), ...state.avec].map(parcelArea));
+  const [prefilled, setPrefilled] = createSignal<number | null>(null);
+  createEffect(on(parcel, () => setPrefilled(null)));
+  // The pre-filled land area follows the group; a value the user typed is left alone.
+  createEffect(on(() => state.avec.join(','), () => {
+    if (!state.est || (state.terrain !== null && state.terrain !== prefilled())) return;
+    const area = propertyArea();
+    if (area === null) return;
+    setPrefilled(area);
+    setEstimate({ terrain: area });
+  }, { defer: true }));
+
   function chooseKind(kind: Kind) {
     const prefill: { terrain?: number; dpe?: string } = {};
     // Fill what is already known about the parcel, without overwriting what the user typed.
     if (state.terrain === null) {
-      const area = parcelArea(parcel());
-      if (area !== null) prefill.terrain = area;
+      const area = propertyArea();
+      if (area !== null) { prefill.terrain = area; setPrefilled(area); }
     }
     const known = [...new Set((ownRating()?.dpe ?? []).map((d) => d.classe_bilan_dpe).filter((c): c is string => typeof c === 'string'))];
     if (state.dpe === null && known.length === 1 && CLASSES.includes(known[0])) prefill.dpe = known[0];
@@ -115,6 +129,7 @@ export default function Estimator() {
   // Search again only when what defines the comparables changes.
   const search = latest(async (p: string, key: string): Promise<Found | null> => {
     const wanted = inputs();
+    const property = [p, ...state.avec];
     if (!key || !wanted) return null;
     // Where is the parcel? The geocoder's exact point, else one of its own sales, else the
     // commune centre — in which case distances mean nothing and are not shown.
@@ -128,13 +143,13 @@ export default function Estimator() {
     origin ??= await locate('commune', p.slice(0, 5));
     if (!origin) return { loaded: { own: [], comparables: [], widened: false, sections: 0 }, index: null, located: false };
     const [loaded, index] = await Promise.all([
-      loadComparables(SOURCES, p, origin, wanted),
+      loadComparables(SOURCES, p, origin, wanted, property),
       wanted.kind === 'terrain' ? null : series('departement', depOfCommune(p)),
     ]);
     return { loaded, index, located };
   });
   // A memo: rooms, energy class or a house's land area change the inputs but not the search.
-  const searchKey = createMemo(() => { const i = inputs(); return i ? `${i.kind}|${i.surface}|${i.nature}` : ''; });
+  const searchKey = createMemo(() => { const i = inputs(); return i ? `${i.kind}|${i.surface}|${i.nature}|${state.avec.join(',')}` : ''; });
 
   createEffect(on(() => [parcel(), searchKey()] as const, ([p, key]) => {
     if (!key) {

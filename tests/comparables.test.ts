@@ -120,9 +120,9 @@ const ranked = (over: Partial<Ranked>): Ranked => ({ ...comp(over), distance: 0,
 
 test('splitOwn sets aside past sales of the selected house or plot, never of a flat', () => {
   const list = [ranked({ id: 'a', parcel: P1 }), ranked({ id: 'b', parcel: P2 })];
-  expect(splitOwn(list, P1, 'maison')).toEqual({ own: [list[0]], others: [list[1]] });
-  expect(splitOwn(list, P1, 'terrain').own).toEqual([list[0]]);
-  expect(splitOwn(list, P1, 'appartement')).toEqual({ own: [], others: list });
+  expect(splitOwn(list, [P1], 'maison')).toEqual({ own: [list[0]], others: [list[1]] });
+  expect(splitOwn(list, [P1], 'terrain').own).toEqual([list[0]]);
+  expect(splitOwn(list, [P1], 'appartement')).toEqual({ own: [], others: list });
 });
 
 test('byRating keeps comparables within one class of the target', () => {
@@ -137,7 +137,18 @@ test('a land sale over several parcels lists them all, and is "own" from any of 
   const [sale] = cleanSales(two, 'terrain');
   expect(sale.parcels).toEqual([P1, P2]);
   const list = [{ ...sale, distance: 0 }];
-  expect(splitOwn(list, P2, 'terrain').own).toHaveLength(1);
-  expect(splitOwn(list, P1, 'terrain').own).toHaveLength(1);
-  expect(splitOwn(list, '715220000B0003', 'terrain').own).toHaveLength(0);
+  expect(splitOwn(list, [P2], 'terrain').own).toHaveLength(1);
+  expect(splitOwn(list, [P1], 'terrain').own).toHaveLength(1);
+  expect(splitOwn(list, ['715220000B0003'], 'terrain').own).toHaveLength(0);
+});
+
+test('splitOwn treats sales on any parcel of the property as own', () => {
+  const P3 = '715220000B0003';
+  const homes = [ranked({ id: 'a', parcel: P2 }), ranked({ id: 'b', parcel: P3 })];
+  expect(splitOwn(homes, [P1, P2], 'maison')).toEqual({ own: [homes[0]], others: [homes[1]] });
+  expect(splitOwn(homes, [P1], 'maison').own).toEqual([]);
+  expect(splitOwn(homes, [P1, P2], 'appartement').own).toEqual([]);
+  const plots = [ranked({ id: 'c', kind: 'terrain', parcel: P3, parcels: [P3, P2] })];
+  expect(splitOwn(plots, [P1, P2], 'terrain').own).toHaveLength(1);
+  expect(splitOwn(plots, [P1], 'terrain').own).toHaveLength(0);
 });

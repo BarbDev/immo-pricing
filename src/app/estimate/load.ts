@@ -32,7 +32,9 @@ const SECTION_CAP = { maison: 8, appartement: 8, terrain: 30 } as const;
  * For land every section up to the cap is loaded. Known limit: a sale reaching
  * beyond the loaded sections (or into another commune) is still seen in part.
  */
-export async function loadComparables(src: Sources, parcel: string, origin: Point, inputs: Inputs): Promise<Loaded> {
+export async function loadComparables(
+  src: Sources, parcel: string, origin: Point, inputs: Inputs, property: string[] = [parcel],
+): Promise<Loaded> {
   const commune = parcel.slice(0, 5);
   const [ids, outlines] = await Promise.all([src.sectionIds(commune), src.outlines(commune)]);
   const order = sectionsByDistance(outlines, origin, parcel.slice(0, 10), ids ?? []).slice(0, SECTION_CAP[inputs.kind]);
@@ -43,7 +45,7 @@ export async function loadComparables(src: Sources, parcel: string, origin: Poin
     const sales = await src.sectionSales(section);
     if (sales) rows.push(...sales);
     const clean = cleanSales(rows, inputs.kind).filter((c) => inputs.kind !== 'terrain' || c.nature === inputs.nature);
-    const { own, others } = splitOwn(clean, parcel, inputs.kind);
+    const { own, others } = splitOwn(clean, property, inputs.kind);
     const sized = bySize(others, inputs.surface);
     result = { own: rank(own, origin), comparables: rank(sized.items, origin), widened: sized.widened, sections: i + 1 };
     // Land: never stop early. A land sale often spans several sections, and judged from one

@@ -114,12 +114,12 @@ export function rank(list: Comparable[], origin: Point, limit = MAX_COMPARABLES)
 }
 
 /**
- * Past sales of the selected house or plot are the thing being judged, not
+ * Past sales of the selected house or plot (any parcel of the property) are the thing being judged, not
  * evidence. A flat's parcel is its whole building, so its sales stay comparables.
  */
-export function splitOwn<T extends Comparable>(list: T[], parcel: string, kind: Kind): { own: T[]; others: T[] } {
+export function splitOwn<T extends Comparable>(list: T[], property: string[], kind: Kind): { own: T[]; others: T[] } {
   if (kind === 'appartement') return { own: [], others: list };
-  const mine = (c: T) => (kind === 'terrain' ? c.parcels.includes(parcel) : c.parcel === parcel);
+  const mine = (c: T) => (kind === 'terrain' ? c.parcels.some((p) => property.includes(p)) : property.includes(c.parcel));
   return { own: list.filter(mine), others: list.filter((c) => !mine(c)) };
 }
 

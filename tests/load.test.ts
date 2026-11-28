@@ -137,3 +137,13 @@ test('land: a house sale whose land lies in another section is not mistaken for 
   expect(r.comparables.map((c) => c.id)).not.toContain('HOUSE');
   expect(r.comparables).toHaveLength(6);
 });
+
+test('a sale on another parcel of the property is own, not a comparable', async () => {
+  const other = `${OWN}0002`;
+  const rows = [...houses(OWN, 6), houseSale(OWN, { id_parcelle: other })];
+  const alone = await loadComparables(sources({ [OWN]: rows }).src, PARCEL, origin, house);
+  expect(alone.own).toHaveLength(0);
+  const grouped = await loadComparables(sources({ [OWN]: rows }).src, PARCEL, origin, house, [PARCEL, other]);
+  expect(grouped.own).toHaveLength(1);
+  expect(grouped.comparables).toHaveLength(alone.comparables.length - 1);
+});
