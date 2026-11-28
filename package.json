@@ -21,7 +21,7 @@
     "astro": "^7.4.13",
     "chart.js": "^4.6.2",
     "maplibre-gl": "^6.20.0",
-    "solid-js": "^1.9.20",
+    "solid-js": "^2.0.3",
     "tailwindcss": "^4.3.5"
   },
   "devDependencies": {
