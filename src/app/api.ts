@@ -1,5 +1,6 @@
 // Every remote call of the app lives here, so the data source can later be
 // swapped (for a proxy, a cache, our own API) without touching the UI.
+import type { FeatureCollection } from 'geojson';
 import { depOfCommune, levelOfCode, sectionPath, type Level } from './codes';
 
 const DVF = 'https://dvf-api.data.gouv.fr';
@@ -185,6 +186,27 @@ export function communesOf(dep: string): Promise<{ code: string; nom: string }[]
   return getJson(`${GEO}/departements/${dep}/communes?fields=nom,code`);
 }
 
-export function cadastreList(commune: string, kind: 'sections' | 'parcelles'): Promise<GeoJSON.FeatureCollection | null> {
+export function cadastreList(commune: string, kind: 'sections' | 'parcelles'): Promise<FeatureCollection | null> {
   return getJson(`${CADASTRE}/communes/${commune}/geojson/${kind}`);
+}
+
+async function communeCentre(insee: string): Promise<{ lat: number; lng: number } | null> {
+  const body = await getJson<{ centre?: { coordinates?: [number, number] } }>(`${GEO}/communes/${insee}?fields=centre`);
+  const c = body?.centre?.coordinates;
+  return c ? { lat: c[1], lng: c[0] } : null;
+}
+
+/** A point inside the given selection, to centre the map on it. */
+export async function locate(level: Level, code: string): Promise<{ lat: number; lng: number } | null> {
+  if (level === 'fra') return null;
+  if (level === 'departement') {
+    const dep = await getJson<{ chefLieu?: string }>(`${GEO}/departements/${code}?fields=chefLieu`);
+    return dep?.chefLieu ? communeCentre(dep.chefLieu) : null;
+  }
+  if (level === 'parcelle') {
+    const found = await getJson<{ features?: GeopfFeature[] }>(`${GEOPF}/search?index=parcel&q=${code}&limit=1`);
+    const hit = found?.features?.find((f) => f.properties.id === code)?.geometry?.coordinates;
+    if (hit) return { lat: hit[1], lng: hit[0] };
+  }
+  return communeCentre(code.slice(0, 5));
 }

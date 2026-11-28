@@ -174,3 +174,32 @@ test('communesOf and cadastreList hit their endpoints', async () => {
   expect(await api.communesOf('71')).toEqual([{ nom: 'Simandre', code: '71522' }]);
   expect(await api.cadastreList('71522', 'sections')).toEqual({ type: 'FeatureCollection', features: [] });
 });
+
+test('locate finds the centre of a commune', async () => {
+  routes['https://geo.api.gouv.fr/communes/71522?fields=centre'] =
+    json({ centre: { type: 'Point', coordinates: [4.9833, 46.6124] }, code: '71522' });
+  expect(await api.locate('commune', '71522')).toEqual({ lat: 46.6124, lng: 4.9833 });
+  expect(await api.locate('section', '715220000B')).toEqual({ lat: 46.6124, lng: 4.9833 });
+});
+
+test('locate uses the chef-lieu for a département', async () => {
+  routes['https://geo.api.gouv.fr/departements/71?fields=chefLieu'] = json({ code: '71', chefLieu: '71270' });
+  routes['https://geo.api.gouv.fr/communes/71270?fields=centre'] =
+    json({ centre: { type: 'Point', coordinates: [4.83, 46.3] } });
+  expect(await api.locate('departement', '71')).toEqual({ lat: 46.3, lng: 4.83 });
+});
+
+test('locate uses the parcel index for a parcel, falling back to its commune', async () => {
+  routes[`${GEOPF}/search?index=parcel&q=715220000B1249&limit=1`] = json({
+    features: [{ geometry: { coordinates: [4.988, 46.608] }, properties: { id: '715220000B1249' } }],
+  });
+  expect(await api.locate('parcelle', '715220000B1249')).toEqual({ lat: 46.608, lng: 4.988 });
+  routes['https://geo.api.gouv.fr/communes/71522?fields=centre'] =
+    json({ centre: { type: 'Point', coordinates: [4.9833, 46.6124] } });
+  expect(await api.locate('parcelle', '715220000B9999')).toEqual({ lat: 46.6124, lng: 4.9833 });
+});
+
+test('locate is null for France and on failure', async () => {
+  expect(await api.locate('fra', '')).toBeNull();
+  expect(await api.locate('commune', '99999')).toBeNull();
+});

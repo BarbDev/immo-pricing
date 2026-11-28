@@ -1,6 +1,11 @@
-import { initStore, state } from './store';
+import MapView from './map/MapView';
+import { initStore } from './store';
 
 export default function App() {
   initStore();
-  return <p class="p-4">Chargement… {state.level} {state.code}</p>;
+  return (
+    <div class="h-full">
+      <MapView />
+    </div>
+  );
 }

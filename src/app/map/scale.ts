@@ -1,3 +1,4 @@
+import type { ExpressionSpecification } from 'maplibre-gl';
 import type { Stat } from '../api';
 
 type Rgb = [number, number, number];
@@ -49,7 +50,7 @@ export function buildScale(values: (number | null | undefined)[]): Scale | null 
  * MapLibre `match` expression colouring features by the row whose code equals
  * the feature's `key` property. Rows without a value stay transparent.
  */
-export function matchExpression(rows: Stat[], field: keyof Stat, scale: Scale, key: 'code' | 'id'): unknown {
+export function matchExpression(rows: Stat[], field: keyof Stat, scale: Scale, key: 'code' | 'id'): ExpressionSpecification | string {
   const cases: unknown[] = [];
   const seen = new Set<string>();
   for (const row of rows) {
@@ -58,5 +59,7 @@ export function matchExpression(rows: Stat[], field: keyof Stat, scale: Scale, k
     seen.add(row.c);
     cases.push(row.c, color);
   }
-  return cases.length ? ['match', ['get', key], ...cases, TRANSPARENT] : TRANSPARENT;
+  return cases.length
+    ? (['match', ['get', key], ...cases, TRANSPARENT] as unknown as ExpressionSpecification)
+    : TRANSPARENT;
 }
