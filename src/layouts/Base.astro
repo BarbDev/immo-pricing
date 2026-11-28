@@ -1,0 +1,23 @@
+---
+import '../styles/global.css';
+---
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Immo Pricing — Prix de l'immobilier</title>
+  </head>
+  <body class="flex h-dvh flex-col bg-slate-50 text-slate-900">
+    <header class="flex items-center border-b border-slate-200 bg-white px-4 py-2">
+      <a href="/fr/immobilier" class="text-lg font-semibold tracking-tight">Immo Pricing</a>
+      <span class="ml-3 hidden text-sm text-slate-500 sm:inline">Prix de l'immobilier en France</span>
+    </header>
+    <main class="min-h-0 flex-1">
+      <slot />
+    </main>
+    <footer class="border-t border-slate-200 bg-white px-4 py-1 text-xs text-slate-500">
+      Données : DVF (DGFiP) via data.gouv.fr · Fonds de carte : IGN, OpenMapTiles, © OpenStreetMap
+    </footer>
+  </body>
+</html>
