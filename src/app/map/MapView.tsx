@@ -34,7 +34,7 @@ let ownSelection = false;
 function fly(lat: number, lng: number, zoom: number) {
   if (!map) return;
   quiet = true;
-  map.flyTo({ center: [lng, lat], zoom });
+  map.flyTo({ center: [lng, lat], zoom, speed: 2 });
 }
 
 /** Select a place from outside the map (search, picker) and show it. */

@@ -5,6 +5,8 @@ import { entier, eurosM2, moisFr } from '../format';
 import { select, setFiltre, state } from '../store';
 import { DistributionChart, HistoryChart } from './Charts';
 import Parcel from './Parcel';
+import Picker from '../search/Picker';
+import SearchBox from '../search/SearchBox';
 import { distributionData, headline, historyData, lastMonth } from './series';
 
 const FILTRE_LABEL: Record<Filtre, string> = {
@@ -78,6 +80,8 @@ export default function Panel() {
 
   return (
     <div class="flex flex-col gap-4 p-4">
+      <SearchBox />
+      <Picker />
       <nav aria-label="Fil d'Ariane" class="text-sm text-slate-600">
         <For each={crumbs()}>
           {(c, i) => (
