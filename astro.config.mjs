@@ -4,6 +4,9 @@ import tailwindcss from '@tailwindcss/vite';
 
 export default defineConfig({
   output: 'static',
+  // Served as a GitHub Pages project site, under /immo-pricing/.
+  site: 'https://barbdev.github.io',
+  base: '/immo-pricing/',
   integrations: [solid()],
   vite: { plugins: [tailwindcss()] },
   // GitHub Pages cannot send response headers: the policy ships as a <meta> tag.

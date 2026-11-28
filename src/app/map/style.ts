@@ -101,7 +101,7 @@ export const style: StyleSpecification = {
   version: 8,
   glyphs: `${TILES}/fonts/{fontstack}/{range}.pbf`,
   // Self-hosted copy (public/sprite) of the OSM Bright sprite. MapLibre requires an absolute URL.
-  sprite: `${location.origin}/sprite/sprite`,
+  sprite: `${location.origin}${import.meta.env.BASE_URL}sprite/sprite`,
   sources: {
     openmaptiles: { type: 'vector', url: `${TILES}/data/planet-vector.json` },
     decoupage: { type: 'vector', url: `${TILES}/data/decoupage-administratif.json` },
