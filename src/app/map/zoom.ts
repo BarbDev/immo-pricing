@@ -60,3 +60,23 @@ export function viewAction(prev: Selection | null, next: Selection, zoom: number
   }
   return 'locate';
 }
+
+export interface View { lat: number; lng: number; zoom: number }
+
+/**
+ * True when the URL's view must be applied to the map: it changed since it was last looked at
+ * (history navigation) and the map shows something else. An unchanged URL view that differs
+ * from the map only means the map is moving: the store learns its view when the move ends.
+ */
+export function jumpNeeded(before: View | null, url: View | null, map: View): boolean {
+  if (!url) return false;
+  const changed = !before || before.lat !== url.lat || before.lng !== url.lng || before.zoom !== url.zoom;
+  return changed
+    && (Math.abs(map.lat - url.lat) > 1e-4 || Math.abs(map.lng - url.lng) > 1e-4 || Math.abs(map.zoom - url.zoom) > 0.01);
+}
+
+/** The zoom change a finished move stands for; null for our own moves (flights, jumps) and for pans. */
+export function userZoom(own: boolean, zoom: number, lastZoom: number): 'in' | 'out' | null {
+  if (own) return null;
+  return zoom > lastZoom + 0.01 ? 'in' : zoom < lastZoom - 0.01 ? 'out' : null;
+}

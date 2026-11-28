@@ -11,21 +11,33 @@ export function headline(row: Stat | null | undefined, filtre: Filtre): Headline
   return median === null ? { median: null, count: null } : { median, count };
 }
 
-export interface LineData { labels: string[]; datasets: { label: string; data: (number | null)[] }[] }
+export type HistoryLevel = 'fra' | 'departement' | 'commune' | 'section';
+export interface LineData { labels: string[]; datasets: { label: string; level: HistoryLevel; data: (number | null)[] }[] }
 
-/** Monthly medians of several areas on a shared month axis. Areas without any value are left out. */
-export function historyData(named: { label: string; rows: Stat[] | null }[], filtre: Filtre): LineData {
+const LEVEL_NAME: Record<HistoryLevel, string> = { fra: 'France', departement: 'département', commune: 'commune', section: 'section' };
+
+/**
+ * Monthly medians of several areas on a shared month axis. Areas without any value are left out.
+ * Areas of the same name (the commune and the département of Mayenne) get their level appended.
+ */
+export function historyData(named: { label: string; level: HistoryLevel; rows: Stat[] | null }[], filtre: Filtre): LineData {
   const field = MEDIAN_FIELD[filtre];
   const usable = named
-    .map(({ label, rows }) => ({
+    .map(({ label, level, rows }) => ({
       label,
+      level,
       byMonth: new Map((rows ?? []).filter((r) => r.d && r[field] != null).map((r) => [r.d!, r[field]!])),
     }))
     .filter((s) => s.byMonth.size > 0);
   const labels = [...new Set(usable.flatMap((s) => [...s.byMonth.keys()]))].sort();
+  const shared = (label: string) => usable.filter((s) => s.label === label).length > 1;
   return {
     labels,
-    datasets: usable.map((s) => ({ label: s.label, data: labels.map((m) => s.byMonth.get(m) ?? null) })),
+    datasets: usable.map((s) => ({
+      label: shared(s.label) ? `${s.label} (${LEVEL_NAME[s.level]})` : s.label,
+      level: s.level,
+      data: labels.map((m) => s.byMonth.get(m) ?? null),
+    })),
   };
 }
 

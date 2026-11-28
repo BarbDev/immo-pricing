@@ -2,6 +2,7 @@
 // swapped (for a proxy, a cache, our own API) without touching the UI.
 import type { FeatureCollection } from 'geojson';
 import { depOfCommune, levelOfCode, sectionPath, type Level } from './codes';
+import { vertices } from './estimate/nearby';
 
 const DVF = 'https://dvf-api.data.gouv.fr';
 const GEO = 'https://geo.api.gouv.fr';
@@ -206,19 +207,46 @@ export async function parcelPoint(parcel: string): Promise<{ lat: number; lng: n
   return hit ? { lat: hit[1], lng: hit[0] } : null;
 }
 
-/** A point inside the given selection, to centre the map on it. */
-export async function locate(level: Level, code: string): Promise<{ lat: number; lng: number } | null> {
+/** Centre of the bounding box of a section's cadastre outline, or null. */
+async function sectionCentre(section: string): Promise<{ lat: number; lng: number } | null> {
+  const outline = (await cadastreList(section.slice(0, 5), 'sections'))?.features.find((f) => f.properties?.id === section);
+  const points = outline?.geometry && 'coordinates' in outline.geometry ? vertices(outline.geometry.coordinates) : [];
+  if (!points.length) return null;
+  const lats = points.map((p) => p.lat);
+  const lngs = points.map((p) => p.lng);
+  return { lat: (Math.min(...lats) + Math.max(...lats)) / 2, lng: (Math.min(...lngs) + Math.max(...lngs)) / 2 };
+}
+
+/** Where one of the parcel's own sales was recorded, or null. */
+async function saleCoordinates(parcel: string): Promise<{ lat: number; lng: number } | null> {
+  const sale = (await sectionSales(parcel))?.find((r) =>
+    r.id_parcelle === parcel && typeof r.latitude === 'number' && typeof r.longitude === 'number');
+  return sale ? { lat: sale.latitude as number, lng: sale.longitude as number } : null;
+}
+
+/**
+ * A point to centre the map on the given selection. `exact` is false when a section or a
+ * parcel could not be placed and the point is only the centre of its commune.
+ */
+export async function locate(level: Level, code: string): Promise<{ lat: number; lng: number; exact: boolean } | null> {
   if (level === 'fra') return null;
+  let point: { lat: number; lng: number } | null = null;
   if (level === 'departement') {
     const dep = await getJson<{ chefLieu?: string }>(`${GEO}/departements/${code}?fields=chefLieu`);
-    return dep?.chefLieu ? communeCentre(dep.chefLieu) : null;
+    point = dep?.chefLieu ? await communeCentre(dep.chefLieu) : null;
+  } else if (level === 'commune') {
+    point = await communeCentre(code);
+  } else if (level === 'section') {
+    point = await sectionCentre(code);
+  } else {
+    point = await parcelPoint(code) ?? await saleCoordinates(code);
   }
-  if (level === 'parcelle') {
-    const found = await getJson<{ features?: GeopfFeature[] }>(`${GEOPF}/search?index=parcel&q=${code}&limit=1`);
-    const hit = found?.features?.find((f) => f.properties.id === code)?.geometry?.coordinates;
-    if (hit) return { lat: hit[1], lng: hit[0] };
+  if (point) return { ...point, exact: true };
+  if (level === 'section' || level === 'parcelle') {
+    const centre = await communeCentre(code.slice(0, 5));
+    return centre && { ...centre, exact: false };
   }
-  return communeCentre(code.slice(0, 5));
+  return null;
 }
 
 const DPE_PARALLEL = 4;

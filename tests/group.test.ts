@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { MAX_GROUP, autoGroup, cleanGroup, clickAction, followArea, toggle, totalArea } from '../src/app/group';
+import { MAX_GROUP, areasOf, autoGroup, cleanGroup, clickAction, followArea, toggle, totalArea } from '../src/app/group';
 import type { Mutation } from '../src/app/panel/sales';
 
 const M = '71522000AB0001';
@@ -70,4 +70,19 @@ test('while grouping, a click edits the property or does nothing — it never ch
   expect(clickAction(true, 'section', 'parcelle')).toBe('select');
   expect(clickAction(false, 'parcelle', 'parcelle')).toBe('select');
   expect(clickAction(false, 'parcelle', 'section')).toBe('select');
+});
+
+test('areasOf gives each parcel its area, in the order asked', () => {
+  // A parcel straddling two map tiles comes back twice.
+  const features = [
+    { properties: { id: A, contenance: 250 } },
+    { properties: { id: M, contenance: 100 } },
+    { properties: { id: A, contenance: 250 } },
+  ];
+  expect(areasOf([M, A], features)).toEqual([100, 250]);
+});
+
+test('areasOf is null for a parcel that is not loaded or has no usable area', () => {
+  const features = [{ properties: { id: M, contenance: 0 } }, { properties: { id: A } }];
+  expect(areasOf([M, A, B], features)).toEqual([null, null, null]);
 });

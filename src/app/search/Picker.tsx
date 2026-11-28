@@ -2,6 +2,7 @@ import { For, Show, createMemo, createResource, createSignal } from 'solid-js';
 import { cadastreList, children, departements } from '../api';
 import { ancestors, type Level } from '../codes';
 import { goTo } from '../map/MapView';
+import { current } from '../resource';
 import { state } from '../store';
 import { communeOptions, parcelsOfSection, type ParcelOption } from './parcels';
 
@@ -59,12 +60,12 @@ export default function Picker() {
         />
         <Select
           id="choix-commune" label="Commune" placeholder="Toutes" value={sel().commune ?? ''} disabled={!sel().dep}
-          options={communeOptions(communes() ?? null)}
+          options={communeOptions(current(communes) ?? null)}
           onChange={pick('commune', { level: 'departement', code: sel().dep ?? '' })}
         />
         <Select
           id="choix-section" label="Section" placeholder="Toutes" value={sel().section ?? ''} disabled={!sel().commune}
-          options={(sections() ?? []).map((s) => ({ value: s.c, label: s.c.slice(5).replace(/^0+/, '') })).sort(byLabel)}
+          options={(current(sections) ?? []).map((s) => ({ value: s.c, label: s.c.slice(5).replace(/^0+/, '') })).sort(byLabel)}
           onChange={pick('section', { level: 'commune', code: sel().commune ?? '' })}
         />
         <Select

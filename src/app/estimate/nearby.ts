@@ -13,7 +13,7 @@ export function distanceM(a: Point, b: Point): number {
   return 2 * EARTH_RADIUS_M * Math.asin(Math.sqrt(h));
 }
 
-function vertices(coords: unknown, out: Point[] = []): Point[] {
+export function vertices(coords: unknown, out: Point[] = []): Point[] {
   if (Array.isArray(coords) && typeof coords[0] === 'number') out.push({ lng: coords[0], lat: coords[1] as number });
   else if (Array.isArray(coords)) for (const c of coords) vertices(c, out);
   return out;

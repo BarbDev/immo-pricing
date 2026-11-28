@@ -175,28 +175,64 @@ test('communesOf and cadastreList hit their endpoints', async () => {
   expect(await api.cadastreList('71522', 'sections')).toEqual({ type: 'FeatureCollection', features: [] });
 });
 
-test('locate finds the centre of a commune', async () => {
+const CADASTRE = 'https://cadastre.data.gouv.fr/bundler/cadastre-etalab';
+const communeCentre = () => {
   routes['https://geo.api.gouv.fr/communes/71522?fields=centre'] =
     json({ centre: { type: 'Point', coordinates: [4.9833, 46.6124] }, code: '71522' });
-  expect(await api.locate('commune', '71522')).toEqual({ lat: 46.6124, lng: 4.9833 });
-  expect(await api.locate('section', '715220000B')).toEqual({ lat: 46.6124, lng: 4.9833 });
+};
+
+test('locate finds the centre of a commune', async () => {
+  communeCentre();
+  expect(await api.locate('commune', '71522')).toEqual({ lat: 46.6124, lng: 4.9833, exact: true });
 });
 
 test('locate uses the chef-lieu for a département', async () => {
   routes['https://geo.api.gouv.fr/departements/71?fields=chefLieu'] = json({ code: '71', chefLieu: '71270' });
   routes['https://geo.api.gouv.fr/communes/71270?fields=centre'] =
     json({ centre: { type: 'Point', coordinates: [4.83, 46.3] } });
-  expect(await api.locate('departement', '71')).toEqual({ lat: 46.3, lng: 4.83 });
+  expect(await api.locate('departement', '71')).toEqual({ lat: 46.3, lng: 4.83, exact: true });
 });
 
-test('locate uses the parcel index for a parcel, falling back to its commune', async () => {
+test('locate puts a section at the centre of its own outline, not of its commune', async () => {
+  communeCentre();
+  routes[`${CADASTRE}/communes/71522/geojson/sections`] = json({
+    type: 'FeatureCollection',
+    features: [
+      { type: 'Feature', properties: { id: '715220000A' }, geometry: { type: 'Polygon', coordinates: [[[4.9, 46.5], [4.91, 46.5], [4.91, 46.51], [4.9, 46.5]]] } },
+      { type: 'Feature', properties: { id: '715220000B' }, geometry: { type: 'MultiPolygon', coordinates: [[[[5, 46.6], [5.02, 46.6], [5.02, 46.64], [5, 46.6]]]] } },
+    ],
+  });
+  const p = await api.locate('section', '715220000B');
+  expect(p?.lat).toBeCloseTo(46.62, 9);
+  expect(p?.lng).toBeCloseTo(5.01, 9);
+  expect(p?.exact).toBe(true);
+});
+
+test('locate says so when a section is only placed at its commune centre', async () => {
+  communeCentre();
+  expect(await api.locate('section', '715220000B')).toEqual({ lat: 46.6124, lng: 4.9833, exact: false });
+});
+
+test('locate uses the parcel index for a parcel', async () => {
   routes[`${GEOPF}/search?index=parcel&q=715220000B1249&limit=1`] = json({
     features: [{ geometry: { coordinates: [4.988, 46.608] }, properties: { id: '715220000B1249' } }],
   });
-  expect(await api.locate('parcelle', '715220000B1249')).toEqual({ lat: 46.608, lng: 4.988 });
-  routes['https://geo.api.gouv.fr/communes/71522?fields=centre'] =
-    json({ centre: { type: 'Point', coordinates: [4.9833, 46.6124] } });
-  expect(await api.locate('parcelle', '715220000B9999')).toEqual({ lat: 46.6124, lng: 4.9833 });
+  expect(await api.locate('parcelle', '715220000B1249')).toEqual({ lat: 46.608, lng: 4.988, exact: true });
+});
+
+test('locate puts a parcel the index does not know where one of its own sales is', async () => {
+  communeCentre();
+  routes[`${DVF}/mutations/71522/0000B`] = json({ data: [
+    { id_parcelle: '715220000B0001', latitude: 46.7, longitude: 5.1 },
+    { id_parcelle: '715220000B9999', latitude: null, longitude: null },
+    { id_parcelle: '715220000B9999', latitude: 46.605, longitude: 4.991 },
+  ] });
+  expect(await api.locate('parcelle', '715220000B9999')).toEqual({ lat: 46.605, lng: 4.991, exact: true });
+});
+
+test('locate says so when a parcel is only placed at its commune centre', async () => {
+  communeCentre();
+  expect(await api.locate('parcelle', '715220000B9999')).toEqual({ lat: 46.6124, lng: 4.9833, exact: false });
 });
 
 test('locate is null for France and on failure', async () => {

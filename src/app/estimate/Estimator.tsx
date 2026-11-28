@@ -4,12 +4,13 @@ import { cadastreList, children, dpeClasses, dpeCopro, latest, locate, parcelPoi
 import { depOfCommune } from '../codes';
 import { entier, euros, eurosM2Fine } from '../format';
 import { followArea, totalArea } from '../group';
-import { focusParcel, parcelArea } from '../map/MapView';
+import { focusParcel, parcelAreas } from '../map/MapView';
+import { current } from '../resource';
 import { setComparableParcels, setEstimate, state } from '../store';
 import { MAX_LAND_AREA, MAX_LIVING_AREA } from '../url';
 import { byRating, MIN_COMPARABLES, type Kind, type LandNature } from './comparables';
 import { estimate, price, type Priced } from './estimate';
-import { validInputs } from './inputs';
+import { parseNumber, validInputs } from './inputs';
 import { loadComparables, type Loaded, type Sources } from './load';
 
 const KIND_LABEL: Record<Kind, string> = { maison: 'Maison', appartement: 'Appartement', terrain: 'Terrain' };
@@ -29,11 +30,8 @@ interface Found {
   located: boolean;
 }
 
-/** '12,5' or '12.5' → 12.5; null when not a number in ]0, max]. */
-function parseArea(text: string, max: number): number | null {
-  const n = Number(text.trim().replace(',', '.'));
-  return text.trim() !== '' && Number.isFinite(n) && n > 0 && n <= max ? n : null;
-}
+type TextField = 'surf' | 'terrain' | 'pieces';
+const FIELD_MAX: Record<TextField, number> = { surf: MAX_LIVING_AREA, terrain: MAX_LAND_AREA, pieces: 99 };
 
 const distanceLabel = (c: Priced, parcel: string, located: boolean) =>
   c.kind === 'appartement' && c.parcel === parcel ? 'même immeuble'
@@ -82,17 +80,18 @@ export default function Estimator() {
   const checked = createMemo(() => validInputs(state));
   const inputs = () => checked().inputs;
   const [touched, setTouched] = createSignal<Record<string, boolean>>({});
-  const [invalid, setInvalid] = createSignal<Record<string, boolean>>({});
+  // What the user typed, kept for a field only while it is not a valid value.
+  const [rejected, setRejected] = createSignal<Partial<Record<TextField, string>>>({});
   const [similarClass, setSimilarClass] = createSignal(false);
   const [found, setFound] = createSignal<Found | 'loading' | null>(null);
   const [classes, setClasses] = createStore<Record<string, string[]>>({});
   const [ratingsDone, setRatingsDone] = createSignal(false);
   const [ownRating] = createResource(parcel, dpeCopro);
 
-  createEffect(on(parcel, () => { setTouched({}); setInvalid({}); setSimilarClass(false); }));
+  createEffect(on(parcel, () => { setTouched({}); setRejected({}); setSimilarClass(false); }));
 
   // Land area of the whole property: the selected parcel and the parcels grouped with it.
-  const propertyArea = () => totalArea([parcel(), ...state.avec].map(parcelArea));
+  const propertyArea = () => totalArea(parcelAreas([parcel(), ...state.avec]));
   const [prefilled, setPrefilled] = createSignal<number | null>(null);
   createEffect(on(parcel, () => setPrefilled(null)));
   // The pre-filled land area follows the group; a value the user typed is left alone.
@@ -101,6 +100,7 @@ export default function Estimator() {
     const area = followArea(state.terrain, prefilled(), propertyArea());
     if (area === undefined) return;
     setPrefilled(area);
+    setRejected({ ...rejected(), terrain: undefined });
     setEstimate({ terrain: area });
   }, { defer: true }));
 
@@ -109,22 +109,25 @@ export default function Estimator() {
     // Fill what is already known about the parcel, without overwriting what the user typed.
     if (state.terrain === null) {
       const area = propertyArea();
-      if (area !== null) { prefill.terrain = area; setPrefilled(area); }
+      if (area !== null) { prefill.terrain = area; setPrefilled(area); setRejected({ ...rejected(), terrain: undefined }); }
     }
-    const known = [...new Set((ownRating()?.dpe ?? []).map((d) => d.classe_bilan_dpe).filter((c): c is string => typeof c === 'string'))];
+    const known = [...new Set((current(ownRating)?.dpe ?? []).map((d) => d.classe_bilan_dpe).filter((c): c is string => typeof c === 'string'))];
     if (state.dpe === null && known.length === 1 && CLASSES.includes(known[0])) prefill.dpe = known[0];
     setEstimate({ est: kind, ...prefill });
   }
 
-  function commitArea(field: 'surf' | 'terrain', text: string) {
-    const value = parseArea(text, field === 'surf' ? MAX_LIVING_AREA : MAX_LAND_AREA);
+  function commit(field: TextField, text: string) {
+    const { value, invalid } = parseNumber(text, FIELD_MAX[field], field === 'pieces');
     setTouched({ ...touched(), [field]: true });
-    setInvalid({ ...invalid(), [field]: text.trim() !== '' && value === null });
+    setRejected({ ...rejected(), [field]: invalid ? text : undefined });
     setEstimate({ [field]: value });
   }
+  // A rejected text stays in its field for the user to correct.
+  const shown = (field: TextField) => rejected()[field] ?? state[field] ?? '';
 
-  const errorFor = (field: 'surf' | 'terrain' | 'nature') =>
-    invalid()[field] ? 'Surface invalide' : touched()[field] ? checked().errors[field] : undefined;
+  const errorFor = (field: TextField | 'nature') =>
+    field !== 'nature' && rejected()[field] !== undefined ? (field === 'pieces' ? 'Nombre invalide' : 'Surface invalide')
+      : field !== 'pieces' && touched()[field] ? checked().errors[field] : undefined;
 
   // Search again only when what defines the comparables changes.
   const search = latest(async (p: string, key: string): Promise<Found | null> => {
@@ -203,7 +206,7 @@ export default function Estimator() {
   onCleanup(() => setComparableParcels([]));
 
   const fieldClass = 'w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm';
-  const errorText = (field: 'surf' | 'terrain' | 'nature') => (
+  const errorText = (field: TextField | 'nature') => (
     <Show when={errorFor(field)}><span class="text-xs text-red-700" role="alert">{errorFor(field)}</span></Show>
   );
 
@@ -233,24 +236,25 @@ export default function Estimator() {
             <Show when={state.est !== 'terrain'}>
               <label class="flex flex-col gap-0.5" for="est-surf">
                 Surface habitable (m²)
-                <input id="est-surf" inputmode="decimal" class={fieldClass} value={state.surf ?? ''}
-                  aria-invalid={!!errorFor('surf')} onChange={(e) => commitArea('surf', e.currentTarget.value)} />
+                <input id="est-surf" inputmode="decimal" class={fieldClass} value={shown('surf')}
+                  aria-invalid={!!errorFor('surf')} onChange={(e) => commit('surf', e.currentTarget.value)} />
                 {errorText('surf')}
               </label>
             </Show>
             <Show when={state.est !== 'appartement'}>
               <label class="flex flex-col gap-0.5" for="est-terrain">
                 Surface du terrain (m²){state.est === 'maison' ? ' — facultatif' : ''}
-                <input id="est-terrain" inputmode="decimal" class={fieldClass} value={state.terrain ?? ''}
-                  aria-invalid={!!errorFor('terrain')} onChange={(e) => commitArea('terrain', e.currentTarget.value)} />
+                <input id="est-terrain" inputmode="decimal" class={fieldClass} value={shown('terrain')}
+                  aria-invalid={!!errorFor('terrain')} onChange={(e) => commit('terrain', e.currentTarget.value)} />
                 {errorText('terrain')}
               </label>
             </Show>
             <Show when={state.est !== 'terrain'}>
               <label class="flex flex-col gap-0.5" for="est-pieces">
                 Nombre de pièces — facultatif
-                <input id="est-pieces" inputmode="numeric" class={fieldClass} value={state.pieces ?? ''}
-                  onChange={(e) => { const n = Number(e.currentTarget.value); setEstimate({ pieces: Number.isInteger(n) && n > 0 && n < 100 ? n : null }); }} />
+                <input id="est-pieces" inputmode="numeric" class={fieldClass} value={shown('pieces')}
+                  aria-invalid={!!errorFor('pieces')} onChange={(e) => commit('pieces', e.currentTarget.value)} />
+                {errorText('pieces')}
               </label>
               <label class="flex flex-col gap-0.5" for="est-dpe">
                 Classe énergie — facultatif

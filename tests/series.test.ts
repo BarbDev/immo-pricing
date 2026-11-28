@@ -18,25 +18,43 @@ test('headline is empty when the filter has no sales or there is no row', () => 
 
 test('historyData aligns series on the union of months and drops empty ones', () => {
   const h = historyData([
-    { label: 'Simandre', rows: [{ d: '2021-08', m_am: null }, { d: '2021-07', m_am: 979 }] as Stat[] },
-    { label: 'France', rows: [{ d: '2021-07', m_am: 2500 }, { d: '2021-08', m_am: 2469 }, { d: '2021-09', m_am: 2562 }] as Stat[] },
-    { label: 'Saône-et-Loire', rows: null },
-    { label: 'Vide', rows: [{ d: '2021-07', m_am: null }] as Stat[] },
+    { label: 'Simandre', level: 'commune', rows: [{ d: '2021-08', m_am: null }, { d: '2021-07', m_am: 979 }] as Stat[] },
+    { label: 'France', level: 'fra', rows: [{ d: '2021-07', m_am: 2500 }, { d: '2021-08', m_am: 2469 }, { d: '2021-09', m_am: 2562 }] as Stat[] },
+    { label: 'Saône-et-Loire', level: 'departement', rows: null },
+    { label: 'Vide', level: 'section', rows: [{ d: '2021-07', m_am: null }] as Stat[] },
   ], 'tous');
   expect(h.labels).toEqual(['2021-07', '2021-08', '2021-09']);
   expect(h.datasets).toEqual([
-    { label: 'Simandre', data: [979, null, null] },
-    { label: 'France', data: [2500, 2469, 2562] },
+    { label: 'Simandre', level: 'commune', data: [979, null, null] },
+    { label: 'France', level: 'fra', data: [2500, 2469, 2562] },
   ]);
 });
 
 test('historyData follows the filter', () => {
-  const h = historyData([{ label: 'X', rows: [{ d: '2021-07', m_am: 1, m_a: 7 }] as Stat[] }], 'appartement');
+  const h = historyData([{ label: 'X', level: 'commune', rows: [{ d: '2021-07', m_am: 1, m_a: 7 }] as Stat[] }], 'appartement');
   expect(h.datasets[0].data).toEqual([7]);
 });
 
 test('historyData with nothing usable is empty', () => {
-  expect(historyData([{ label: 'X', rows: null }], 'tous')).toEqual({ labels: [], datasets: [] });
+  expect(historyData([{ label: 'X', level: 'commune', rows: null }], 'tous')).toEqual({ labels: [], datasets: [] });
+});
+
+test('historyData tells apart a commune and a département of the same name', () => {
+  const rows = [{ d: '2021-07', m_am: 1500 }] as Stat[];
+  const h = historyData([
+    { label: 'Mayenne', level: 'commune', rows },
+    { label: 'Mayenne', level: 'departement', rows },
+    { label: 'France', level: 'fra', rows },
+  ], 'tous');
+  expect(h.datasets.map((d) => [d.label, d.level])).toEqual([
+    ['Mayenne (commune)', 'commune'], ['Mayenne (département)', 'departement'], ['France', 'fra'],
+  ]);
+});
+
+test('historyData keeps a name as it is when its namesake has no data', () => {
+  const rows = [{ d: '2021-07', m_am: 1500 }] as Stat[];
+  const h = historyData([{ label: 'Mayenne', level: 'commune', rows: null }, { label: 'Mayenne', level: 'departement', rows }], 'tous');
+  expect(h.datasets.map((d) => d.label)).toEqual(['Mayenne']);
 });
 
 const dist = {

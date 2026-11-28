@@ -55,11 +55,13 @@ export default function App() {
         class="min-h-0 flex-1 flex-col-reverse md:flex-row"
         classList={{ flex: state.onglet === 'carte', hidden: state.onglet !== 'carte' }}
       >
-        <Show when={open()}>
-          <aside class="h-1/2 w-full shrink-0 overflow-y-auto border-slate-200 bg-white max-md:border-t md:h-full md:w-[400px] md:border-r">
-            <Panel />
-          </aside>
-        </Show>
+        {/* Hidden, not unmounted: the panel keeps its state and the estimate stays drawn on the map. */}
+        <aside
+          class="h-1/2 w-full shrink-0 overflow-y-auto border-slate-200 bg-white max-md:border-t md:h-full md:w-[400px] md:border-r"
+          classList={{ hidden: !open() }}
+        >
+          <Panel />
+        </aside>
         <div class="relative min-h-0 min-w-0 flex-1">
           <MapView />
           <button

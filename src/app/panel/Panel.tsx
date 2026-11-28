@@ -1,7 +1,8 @@
-import { For, Show, createMemo, createResource, type Resource } from 'solid-js';
+import { For, Show, createMemo, createResource } from 'solid-js';
 import { children, departements, distribution, nation, series } from '../api';
 import { FILTRES, NO_DATA_DEPS, ancestors, type Filtre, type Level } from '../codes';
 import { entier, eurosM2, moisFr } from '../format';
+import { current } from '../resource';
 import { select, setFiltre, state } from '../store';
 import { DistributionChart, HistoryChart } from './Charts';
 import Parcel from './Parcel';
@@ -18,9 +19,6 @@ const SALES_LABEL: Record<Filtre, string> = {
 };
 // One fixed colour per level, so an area keeps its colour while drilling down.
 const LEVEL_COLOR = { fra: '#257de0', departement: '#f47230', commune: '#00b894', section: '#f2a600' } as const;
-
-// A resource keeps its previous value while it reloads: never show that under the new selection.
-const current = <T,>(r: Resource<T>): T | undefined => (r.loading ? undefined : r());
 
 export default function Panel() {
   const sel = createMemo(() => ancestors(state.level, state.code));
@@ -69,16 +67,12 @@ export default function Panel() {
   const history = createMemo(() => {
     const s = sel();
     const named = [
-      ...(s.section ? [{ label: sectionName(), rows: current(sectionSeries) ?? null }] : []),
-      ...(s.commune ? [{ label: communeName(), rows: current(communeSeries) ?? null }] : []),
-      ...(s.dep ? [{ label: depName(), rows: current(depSeries) ?? null }] : []),
-      { label: 'France', rows: nationSeries() ?? null },
+      ...(s.section ? [{ label: sectionName(), level: 'section' as const, rows: current(sectionSeries) ?? null }] : []),
+      ...(s.commune ? [{ label: communeName(), level: 'commune' as const, rows: current(communeSeries) ?? null }] : []),
+      ...(s.dep ? [{ label: depName(), level: 'departement' as const, rows: current(depSeries) ?? null }] : []),
+      { label: 'France', level: 'fra' as const, rows: nationSeries() ?? null },
     ];
     return historyData(named, state.filtre);
-  });
-  const historyColors = () => ({
-    [sectionName()]: LEVEL_COLOR.section, [communeName()]: LEVEL_COLOR.commune,
-    [depName()]: LEVEL_COLOR.departement, France: LEVEL_COLOR.fra,
   });
   const updated = () => { const m = lastMonth(nationSeries() ?? null); return m ? moisFr(m) : null; };
 
@@ -147,7 +141,7 @@ export default function Panel() {
       <Show when={!noData()}>
         <section>
           <h2 class="mb-1 text-sm font-medium">Évolution du prix médian au m²</h2>
-          <HistoryChart data={history()} colors={historyColors()} />
+          <HistoryChart data={history()} colors={LEVEL_COLOR} />
         </section>
         <section>
           <h2 class="mb-1 text-sm font-medium">Distribution des prix au m²</h2>

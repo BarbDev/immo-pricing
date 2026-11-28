@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { demote, flyZoom, levelForZoom, maxLevelAt, viewAction } from '../src/app/map/zoom';
+import { demote, flyZoom, jumpNeeded, levelForZoom, maxLevelAt, userZoom, viewAction } from '../src/app/map/zoom';
 
 test('flyZoom per level, closer in dense areas', () => {
   expect(flyZoom('fra', '')).toBe(5);
@@ -81,4 +81,30 @@ test('any other selection is located, even at a zoom that suits its level', () =
 
 test('an unchanged selection does nothing', () => {
   expect(viewAction(com, com, 12, true)).toBe('none');
+});
+
+const france = { lat: 46.6, lng: 2.5, zoom: 5 };
+const lyon = { lat: 45.76, lng: 4.83, zoom: 12 };
+
+test('history navigation to another view jumps there', () => {
+  expect(jumpNeeded(france, lyon, france)).toBe(true);
+  expect(jumpNeeded(null, lyon, france)).toBe(true);
+});
+
+test('a selection made while the map is flying does not snap it back to the stored view', () => {
+  // The store still holds the view the flight started from; the map is somewhere on the way.
+  expect(jumpNeeded(france, france, { lat: 46.1, lng: 3.6, zoom: 7.3 })).toBe(false);
+});
+
+test('a view the map already shows, or no view at all, needs no jump', () => {
+  expect(jumpNeeded(france, lyon, { lat: 45.76001, lng: 4.83001, zoom: 12.001 })).toBe(false);
+  expect(jumpNeeded(france, null, lyon)).toBe(false);
+});
+
+test('only a move the user made counts as zooming', () => {
+  expect(userZoom(false, 9, 5)).toBe('in');
+  expect(userZoom(false, 5, 9)).toBe('out');
+  expect(userZoom(false, 9.005, 9)).toBeNull();
+  expect(userZoom(true, 9, 5)).toBeNull();
+  expect(userZoom(true, 5, 9)).toBeNull();
 });

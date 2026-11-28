@@ -30,3 +30,15 @@ export function validInputs(s: EstimatorFields): { inputs: Inputs | null; errors
     errors,
   };
 }
+
+/**
+ * What a typed number means: '12,5' or '12.5' → 12.5. An empty field is no value; anything
+ * that is not a number in ]0, max] (a whole one when `whole`) is invalid.
+ */
+export function parseNumber(text: string, max: number, whole = false): { value: number | null; invalid: boolean } {
+  const trimmed = text.trim();
+  if (trimmed === '') return { value: null, invalid: false };
+  const n = Number(trimmed.replace(',', '.'));
+  const ok = Number.isFinite(n) && n > 0 && n <= max && (!whole || Number.isInteger(n));
+  return ok ? { value: n, invalid: false } : { value: null, invalid: true };
+}

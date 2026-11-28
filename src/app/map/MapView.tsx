@@ -15,8 +15,8 @@ import { addMode, adjacentParcels, comparableParcels, select, setView, state, to
 import Legend from './Legend';
 import { buildScale, matchExpression, type Scale } from './scale';
 import { style } from './style';
-import { demote, flyZoom, levelForZoom, viewAction } from './zoom';
-import { clickAction } from '../group';
+import { demote, flyZoom, jumpNeeded, levelForZoom, userZoom, viewAction, type View } from './zoom';
+import { areasOf, clickAction } from '../group';
 
 setWorkerUrl(workerUrl);
 
@@ -28,17 +28,19 @@ const PARCEL_SALE_PROP: Record<Exclude<Filtre, 'tous'>, string> = {
 interface Target { level: Level; code: string; name: string }
 
 let map: MlMap | undefined;
-/** True while the map moves on its own, so the move is not read as a user zoom-out. */
-let quiet = false;
+/**
+ * Passed with every camera move made here: MapLibre copies it onto that move's events, so its
+ * `moveend` is not read as a user zoom — even when another move interrupts it.
+ */
+const OWN = { own: true };
 /** True when the selection change comes from here and the view needs no adjusting. */
 let ownSelection = false;
 
 function fly(lat: number, lng: number, zoom: number) {
   if (!map) return;
-  quiet = true;
   // No animation while the map is hidden behind another tab: it has no size to animate in.
-  if (map.getContainer().offsetWidth === 0) map.jumpTo({ center: [lng, lat], zoom });
-  else map.flyTo({ center: [lng, lat], zoom, speed: 2 });
+  if (map.getContainer().offsetWidth === 0) map.jumpTo({ center: [lng, lat], zoom }, OWN);
+  else map.flyTo({ center: [lng, lat], zoom, speed: 2 }, OWN);
 }
 
 /** Select a place from outside the map (search, picker) and show it. */
@@ -58,18 +60,16 @@ export function focusParcel(parcel: string, at: { lat: number; lng: number } | n
   if (!map) return;
   map.setFilter('comparable_focus', ['==', ['get', 'id'], parcel]);
   if (!at) return;
-  quiet = true;
-  map.easeTo({ center: [at.lng, at.lat], zoom: Math.max(map.getZoom(), 16) });
+  map.easeTo({ center: [at.lng, at.lat], zoom: Math.max(map.getZoom(), 16) }, OWN);
 }
 
 /** Counts the times the map finished drawing: parcel areas may have become readable. */
 export const [mapIdle, setMapIdle] = createSignal(0);
 
-/** Cadastral area (m²) of a parcel, when its map tile is loaded. */
-export function parcelArea(parcel: string): number | null {
-  const found = map?.querySourceFeatures('cadastre', { sourceLayer: 'parcelles', filter: ['==', ['get', 'id'], parcel] })[0];
-  const area = Number(found?.properties.contenance);
-  return Number.isFinite(area) && area > 0 ? area : null;
+/** Cadastral area (m²) of each parcel, null when its map tile is not loaded. One scan of the loaded tiles. */
+export function parcelAreas(parcels: string[]): (number | null)[] {
+  const found = map?.querySourceFeatures('cadastre', { sourceLayer: 'parcelles', filter: ['in', ['get', 'id'], ['literal', parcels]] });
+  return areasOf(parcels, found ?? []);
 }
 
 export default function MapView() {
@@ -148,6 +148,7 @@ export default function MapView() {
 
   // Keep the view in step with the URL (history, breadcrumb, deep links, search, picker)
   let shown: Selection | null = null;
+  let urlView: View | null = null;
   // Read before the map exists: its first resize writes a view into the store.
   const urlHadView = state.lat !== null;
   createEffect(on(() => [state.level, state.code, state.lat, state.lng, state.zoom, ready()] as const,
@@ -157,13 +158,11 @@ export default function MapView() {
       const next: Selection = { level, code };
       shown = next;
       const c = map.getCenter();
-      const hasView = lat !== null && lng !== null && zoom !== null;
-      const viewDiffers = hasView
-        && (Math.abs(c.lat - lat) > 1e-4 || Math.abs(c.lng - lng) > 1e-4 || Math.abs(map.getZoom() - zoom) > 0.01);
-      if (viewDiffers) {
+      const before = urlView;
+      urlView = lat !== null && lng !== null && zoom !== null ? { lat, lng, zoom } : null;
+      if (urlView && jumpNeeded(before, urlView, { lat: c.lat, lng: c.lng, zoom: map.getZoom() })) {
         // history navigation: the URL says where to look
-        quiet = true;
-        map.jumpTo({ center: [lng!, lat!], zoom: zoom! });
+        map.jumpTo({ center: [urlView.lng, urlView.lat], zoom: urlView.zoom }, OWN);
         return;
       }
       if (ownSelection) return;
@@ -172,12 +171,13 @@ export default function MapView() {
           fly(FRANCE.lat, FRANCE.lng, flyZoom('fra', ''));
           break;
         case 'zoomOut':
-          quiet = true;
-          map.zoomTo(flyZoom(level, code));
+          map.zoomTo(flyZoom(level, code), undefined, OWN);
           break;
         case 'locate':
           locate(level, code).then((p) => {
-            if (p && state.level === level && state.code === code) fly(p.lat, p.lng, flyZoom(level, code));
+            if (!p || state.level !== level || state.code !== code) return;
+            // A place that could only be put at its commune's centre is shown as that commune.
+            fly(p.lat, p.lng, p.exact ? flyZoom(level, code) : flyZoom('commune', code.slice(0, 5)));
           });
           break;
       }
@@ -308,13 +308,13 @@ export default function MapView() {
       select(level, code);
       ownSelection = false;
     };
-    m.on('moveend', () => {
+    m.on('moveend', (e) => {
       const c = m.getCenter().wrap();
       const zoom = m.getZoom();
       // Only the user's own zooming changes the level (not our flights, not a resize).
-      const zoomedOut = !quiet && zoom < lastZoom - 0.01;
-      drillDown = !quiet && zoom > lastZoom + 0.01;
-      quiet = false;
+      const zoomed = userZoom('own' in e, zoom, lastZoom);
+      const zoomedOut = zoomed === 'out';
+      drillDown = zoomed === 'in';
       lastZoom = zoom;
       // View first: the selection change below must see the store agreeing with the map.
       setView(c.lat, c.lng, zoom);

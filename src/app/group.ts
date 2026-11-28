@@ -45,3 +45,12 @@ export function totalArea(areas: (number | null)[]): number | null {
   if (!areas.length || areas.some((a) => a === null)) return null;
   return areas.reduce<number>((sum, a) => sum + (a as number), 0);
 }
+
+/** Cadastral area (m²) of each parcel among the map features given, null when absent or unusable. */
+export function areasOf(ids: string[], features: { properties: Record<string, unknown> }[]): (number | null)[] {
+  const byId = new Map(features.map((f) => [f.properties.id, Number(f.properties.contenance)]));
+  return ids.map((id) => {
+    const area = byId.get(id);
+    return area !== undefined && Number.isFinite(area) && area > 0 ? area : null;
+  });
+}

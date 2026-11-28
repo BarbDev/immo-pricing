@@ -4,7 +4,7 @@ import {
 } from 'chart.js';
 import { Show, createEffect, onCleanup } from 'solid-js';
 import { entier, eurosM2, moisFr } from '../format';
-import type { BarData, LineData } from './series';
+import type { BarData, HistoryLevel, LineData } from './series';
 
 Chart.register(BarController, BarElement, CategoryScale, Legend, LineController, LineElement, LinearScale, PointElement, Tooltip);
 
@@ -26,7 +26,7 @@ function Canvas(props: { config: ChartConfiguration; label: string }) {
 
 const Empty = () => <p class="py-6 text-center text-sm text-slate-500">Pas de données</p>;
 
-export function HistoryChart(props: { data: LineData; colors: Record<string, string> }) {
+export function HistoryChart(props: { data: LineData; colors: Record<HistoryLevel, string> }) {
   const config = (): ChartConfiguration => ({
     type: 'line',
     data: {
@@ -34,8 +34,8 @@ export function HistoryChart(props: { data: LineData; colors: Record<string, str
       datasets: props.data.datasets.map((d) => ({
         label: d.label,
         data: d.data,
-        borderColor: props.colors[d.label] ?? BLUE,
-        backgroundColor: props.colors[d.label] ?? BLUE,
+        borderColor: props.colors[d.level],
+        backgroundColor: props.colors[d.level],
         borderWidth: 2,
         pointRadius: 0,
         pointHoverRadius: 4,

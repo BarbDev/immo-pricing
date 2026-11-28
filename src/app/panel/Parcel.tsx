@@ -1,16 +1,15 @@
-import { For, Show, createEffect, createMemo, createResource, onCleanup, type Resource } from 'solid-js';
-import { dpeCopro, locate, sectionSales } from '../api';
+import { For, Show, createEffect, createMemo, createResource, onCleanup } from 'solid-js';
+import { dpeCopro, parcelPoint, sectionSales } from '../api';
 import Estimator from '../estimate/Estimator';
 import { dateFr, entier, euros } from '../format';
 import { autoGroup, totalArea } from '../group';
-import { mapIdle, parcelArea } from '../map/MapView';
+import { mapIdle, parcelAreas } from '../map/MapView';
+import { current } from '../resource';
 import {
   addMode, autoFillArmed, groupDate, select, setAddMode, setAdjacentParcels, setGroup, state, toggleGroup,
 } from '../store';
 import { forParcel, groupSales, linkCards, matchesFiltre, otherParcels, saleScope, type Mutation } from './sales';
 
-// A resource keeps its previous value while it reloads: never show that under the new selection.
-const current = <T,>(r: Resource<T>): T | undefined => (r.loading ? undefined : r());
 const shortId = (parcel: string) => `${parcel.slice(5, 10).replace(/^0+/, '')} ${parcel.slice(10).replace(/^0+/, '')}`;
 
 const COPRO_FIELDS: [string, string][] = [
@@ -96,7 +95,8 @@ export default function Parcel(props: { communeName: string }) {
   // Keyed on the section so moving between parcels of a section does not refetch.
   const [rows] = createResource(() => state.code.slice(0, 10), sectionSales);
   const [extra] = createResource(parcel, dpeCopro);
-  const [position] = createResource(parcel, (p) => locate('parcelle', p));
+  // The exact point or nothing: the links below must not open on the town centre as if it were the parcel.
+  const [position] = createResource(parcel, parcelPoint);
 
   const loading = () => rows.loading;
   const sales = createMemo(() => groupSales(current(rows) ?? []));
@@ -104,7 +104,11 @@ export default function Parcel(props: { communeName: string }) {
   const property = () => [parcel(), ...state.avec];
   const here = createMemo(() =>
     sales().filter((m) => property().some((p) => m.parcels.includes(p)) && matchesFiltre(m, state.filtre)));
-  const areas = createMemo(() => { mapIdle(); return property().map((id) => ({ id, area: parcelArea(id) })); });
+  const areas = createMemo(() => {
+    mapIdle();
+    const found = parcelAreas(property());
+    return property().map((id, i) => ({ id, area: found[i] }));
+  });
   const total = () => totalArea(areas().map((a) => a.area));
 
   // Parcels sold with a freshly selected parcel join its property, once.

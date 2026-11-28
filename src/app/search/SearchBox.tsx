@@ -15,6 +15,7 @@ export default function SearchBox() {
   const [open, setOpen] = createSignal(false);
   const search = latest(searchPlaces);
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let input!: HTMLInputElement;
   onCleanup(() => clearTimeout(timer));
 
   function onInput(value: string) {
@@ -30,11 +31,15 @@ export default function SearchBox() {
       if (found === undefined) return;
       setResults(found);
       setActive(0);
-      setOpen(true);
+      // Results that arrive after the field lost focus wait for it to come back.
+      if (document.activeElement === input) setOpen(true);
     }, DEBOUNCE_MS);
   }
 
   function choose(p: Place) {
+    // Nothing still on its way may reopen the list.
+    clearTimeout(timer);
+    search('');
     setOpen(false);
     setText(p.label);
     const at = p.lat !== null && p.lng !== null
@@ -55,6 +60,7 @@ export default function SearchBox() {
     <div class="relative">
       <label for="recherche" class="sr-only">Rechercher une adresse, une commune, un département ou une parcelle</label>
       <input
+        ref={input}
         id="recherche"
         type="search"
         role="combobox"
