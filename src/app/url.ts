@@ -1,5 +1,6 @@
 import { FILTRES, LEVELS, levelOfCode, type Filtre, type Level } from './codes';
 import type { Kind, LandNature } from './estimate/comparables';
+import { cleanGroup } from './group';
 
 export type Onglet = 'carte' | 'tableau' | 'sources';
 export const ONGLETS: Onglet[] = ['carte', 'tableau', 'sources'];
@@ -19,6 +20,8 @@ export interface AppState {
   nature: LandNature | null;
   pieces: number | null;
   dpe: string | null;
+  /** Other parcels of the same property as the selected parcel. */
+  avec: string[];
 }
 
 export type EstimatorFields = Pick<AppState, 'est' | 'surf' | 'terrain' | 'nature' | 'pieces' | 'dpe'>;
@@ -29,7 +32,7 @@ const KINDS: Kind[] = ['maison', 'appartement', 'terrain'];
 const NATURES: LandNature[] = ['batir', 'autre'];
 
 export const DEFAULT_STATE: AppState = {
-  onglet: 'carte', filtre: 'tous', level: 'fra', code: '', lat: null, lng: null, zoom: null, ...NO_ESTIMATE,
+  onglet: 'carte', filtre: 'tous', level: 'fra', code: '', lat: null, lng: null, zoom: null, ...NO_ESTIMATE, avec: [],
 };
 
 function oneOf<T extends string>(list: T[], value: string | null, fallback: T): T {
@@ -79,6 +82,7 @@ export function parseQuery(search: string): AppState {
     code: coherent ? code : '',
     ...(whole ? view : { lat: null, lng: null, zoom: null }),
     ...(coherent && level === 'parcelle' ? parseEstimate(p) : NO_ESTIMATE),
+    avec: coherent && level === 'parcelle' ? cleanGroup((p.get('avec') ?? '').split(','), code) : [],
   };
 }
 
@@ -95,5 +99,6 @@ export function toQuery(s: AppState): string {
   for (const key of ['est', 'surf', 'terrain', 'nature', 'pieces', 'dpe'] as const) {
     if (s[key] !== null) parts.push(`${key}=${s[key]}`);
   }
+  if (s.avec.length) parts.push(`avec=${s.avec.join(',')}`);
   return parts.join('&');
 }

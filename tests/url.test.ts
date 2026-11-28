@@ -7,7 +7,7 @@ test('parses the reference link', () => {
   expect(parseQuery('?' + q)).toEqual({
     onglet: 'carte', filtre: 'tous', level: 'parcelle', code: '715220000B1249',
     lat: 46.60008, lng: 4.98873, zoom: 17.51,
-    est: null, surf: null, terrain: null, nature: null, pieces: null, dpe: null,
+    est: null, surf: null, terrain: null, nature: null, pieces: null, dpe: null, avec: [],
   });
 });
 
@@ -97,4 +97,23 @@ test('estimator inputs are written after the view, and only when set', () => {
   expect(toQuery(parseQuery('?' + q))).toBe(q);
   expect(toQuery({ ...parseQuery('?' + q), est: 'terrain', terrain: 800, nature: 'autre' }))
     .toBe(`${q}&est=terrain&terrain=800&nature=autre`);
+});
+
+const GM = '71522000AB0001';
+const GA = '71522000AB0002';
+const GB = '71522000AC0003';
+
+test('avec holds the other parcels of the property, cleaned', () => {
+  expect(parseQuery(`?level=parcelle&code=${GM}&avec=${GA},junk,${GM}`).avec).toEqual([GA]);
+  expect(parseQuery(`?level=parcelle&code=${GM}`).avec).toEqual([]);
+});
+
+test('avec is ignored outside parcel level', () => {
+  expect(parseQuery(`?level=section&code=71522000AB&avec=${GA}`).avec).toEqual([]);
+});
+
+test('avec is written last, and only when not empty', () => {
+  const s = parseQuery(`?${q}&est=terrain&avec=${GA},${GB}`.replace('715220000B1249', GM));
+  expect(toQuery(s)).toBe(`${q}&est=terrain&avec=${GA},${GB}`.replace('715220000B1249', GM));
+  expect(toQuery(parseQuery('?' + q))).toBe(q);
 });
