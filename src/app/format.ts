@@ -26,3 +26,11 @@ export function moisFr(ym: string): string {
   const [y, m] = ym.split('-');
   return `${MOIS[Number(m) - 1]} ${y}`;
 }
+
+const nf2 = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/** Price per m² with cents below 10 €/m² (farmland sells for a few cents per m²). */
+export function eurosM2Fine(v: number | null | undefined): string {
+  if (missing(v)) return '—';
+  return v < 10 ? `${nf2.format(v)}\u00a0€/m²` : eurosM2(v);
+}

@@ -18,6 +18,8 @@ export interface Comparable {
   nature: LandNature | null;
   /** Parcel carrying the home; first parcel for land. */
   parcel: string;
+  /** Every parcel of the sale. */
+  parcels: string[];
   lat: number | null;
   lng: number | null;
 }
@@ -51,7 +53,7 @@ function toComparable(rows: Sale[], kind: Kind): Comparable | null {
   );
   const landArea = landRows.reduce((sum, r) => sum + r.surface_terrain!, 0);
   const located = (r: Sale | undefined) => ({ lat: num(r?.latitude), lng: num(r?.longitude) });
-  const base = { id: first.id_mutation, date: first.date_mutation, price };
+  const base = { id: first.id_mutation, date: first.date_mutation, price, parcels: [...new Set(rows.map((r) => r.id_parcelle))] };
 
   if (kind === 'terrain') {
     if (rows.some((r) => r.type_local) || landArea <= 0) return null;
@@ -117,7 +119,8 @@ export function rank(list: Comparable[], origin: Point, limit = MAX_COMPARABLES)
  */
 export function splitOwn<T extends Comparable>(list: T[], parcel: string, kind: Kind): { own: T[]; others: T[] } {
   if (kind === 'appartement') return { own: [], others: list };
-  return { own: list.filter((c) => c.parcel === parcel), others: list.filter((c) => c.parcel !== parcel) };
+  const mine = (c: T) => (kind === 'terrain' ? c.parcels.includes(parcel) : c.parcel === parcel);
+  return { own: list.filter(mine), others: list.filter((c) => !mine(c)) };
 }
 
 const CLASSES = 'ABCDEFG';

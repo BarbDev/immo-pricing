@@ -114,3 +114,26 @@ test('at most thirty comparables are kept', async () => {
   const { src } = sources({ [OWN]: houses(OWN, 50) });
   expect((await loadComparables(src, PARCEL, origin, house)).comparables).toHaveLength(30);
 });
+
+test('land: every section is loaded before judging, so a sale split across sections is seen whole', async () => {
+  const split = (section: string, parcelNo: string, area: number): Sale =>
+    ({ ...landSale(section, 'prés'), id_mutation: 'SPLIT', valeur_fonciere: 30000, id_parcelle: `${section}${parcelNo}`, surface_terrain: area });
+  const fill = Array.from({ length: 14 }, () => landSale(OWN, 'prés'));
+  const { src, fetched } = sources({ [OWN]: [...fill, split(OWN, '0500', 1000)], [sec(1)]: [split(sec(1), '0600', 29000)] }, 3, outlinesFor(3));
+  const r = await loadComparables(src, PARCEL, origin, { ...house, kind: 'terrain', surface: 1000, nature: 'autre' });
+  expect(fetched).toEqual([OWN, sec(1), sec(2)]);
+  // 30 000 m² in all: far from 1 000 m², so it is not a comparable (seen from one section it looked like 1 000 m² at 30 €/m²)
+  expect(r.comparables.map((c) => c.id)).not.toContain('SPLIT');
+  expect(r.comparables).toHaveLength(14);
+});
+
+test('land: a house sale whose land lies in another section is not mistaken for a land sale', async () => {
+  const deed = { id_mutation: 'HOUSE', valeur_fonciere: 240000 };
+  const { src } = sources({
+    [OWN]: [{ ...landSale(OWN, 'prés'), ...deed }, ...Array.from({ length: 6 }, () => landSale(OWN, 'prés'))],
+    [sec(1)]: [{ ...houseSale(sec(1)), ...deed }],
+  }, 2, outlinesFor(2));
+  const r = await loadComparables(src, PARCEL, origin, { ...house, kind: 'terrain', surface: 1000, nature: 'autre' });
+  expect(r.comparables.map((c) => c.id)).not.toContain('HOUSE');
+  expect(r.comparables).toHaveLength(6);
+});

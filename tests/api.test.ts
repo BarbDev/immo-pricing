@@ -238,3 +238,12 @@ test('dpeClasses never has more than four requests in flight', async () => {
   expect(peak).toBe(4);
   expect(seen).toHaveLength(10);
 });
+
+test('parcelPoint is the exact parcel position or null, never a fallback', async () => {
+  routes[`${GEOPF}/search?index=parcel&q=715220000B1249&limit=1`] = json({
+    features: [{ geometry: { coordinates: [4.988, 46.608] }, properties: { id: '715220000B1249' } }],
+  });
+  routes['https://geo.api.gouv.fr/communes/71522?fields=centre'] = json({ centre: { type: 'Point', coordinates: [4.98, 46.61] } });
+  expect(await api.parcelPoint('715220000B1249')).toEqual({ lat: 46.608, lng: 4.988 });
+  expect(await api.parcelPoint('715220000B9999')).toBeNull();
+});

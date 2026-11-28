@@ -1,8 +1,8 @@
 import { For, Show, createEffect, createMemo, createResource, createSignal, on, onCleanup } from 'solid-js';
 import { createStore, reconcile } from 'solid-js/store';
-import { cadastreList, children, dpeClasses, dpeCopro, latest, locate, sectionSales, series, type Stat } from '../api';
+import { cadastreList, children, dpeClasses, dpeCopro, latest, locate, parcelPoint, sectionSales, series, type Stat } from '../api';
 import { depOfCommune } from '../codes';
-import { entier, euros, eurosM2 } from '../format';
+import { entier, euros, eurosM2Fine } from '../format';
 import { focusParcel, parcelArea } from '../map/MapView';
 import { setComparableParcels, setEstimate, state } from '../store';
 import { MAX_LAND_AREA, MAX_LIVING_AREA } from '../url';
@@ -21,7 +21,12 @@ const SOURCES: Sources = {
   outlines: (commune) => cadastreList(commune, 'sections'),
 };
 
-interface Found { loaded: Loaded; index: Stat[] | null }
+interface Found {
+  loaded: Loaded;
+  index: Stat[] | null;
+  /** False when the parcel could not be placed: distances would be measured from the wrong point. */
+  located: boolean;
+}
 
 /** '12,5' or '12.5' → 12.5; null when not a number in ]0, max]. */
 function parseArea(text: string, max: number): number | null {
@@ -29,13 +34,13 @@ function parseArea(text: string, max: number): number | null {
   return text.trim() !== '' && Number.isFinite(n) && n > 0 && n <= max ? n : null;
 }
 
-const distanceLabel = (c: Priced, parcel: string) =>
+const distanceLabel = (c: Priced, parcel: string, located: boolean) =>
   c.kind === 'appartement' && c.parcel === parcel ? 'même immeuble'
-    : c.distance === null ? ''
+    : c.distance === null || !located ? ''
     : c.distance < 1000 ? `à ${entier(Math.round(c.distance / 10) * 10)} m`
     : `à ${(c.distance / 1000).toFixed(1).replace('.', ',')} km`;
 
-function Row(props: { sale: Priced; parcel: string; classes: string[] | undefined; own?: boolean }) {
+function Row(props: { sale: Priced; parcel: string; classes: string[] | undefined; located: boolean; own?: boolean }) {
   const c = () => props.sale;
   return (
     <li>
@@ -56,13 +61,13 @@ function Row(props: { sale: Priced; parcel: string; classes: string[] | undefine
           <Show when={c().kind === 'maison' && c().land}> · terrain {entier(c().land)} m²</Show>
         </span>
         <span class="flex flex-wrap gap-x-2 text-slate-600">
-          <span class="tabular-nums" title={c().adjusted ? `Prix de vente : ${eurosM2(c().rawPerM2)}` : undefined}>
-            {eurosM2(c().perM2)}
+          <span class="tabular-nums" title={c().adjusted ? `Prix de vente : ${eurosM2Fine(c().rawPerM2)}` : undefined}>
+            {eurosM2Fine(c().perM2)}
           </span>
           <Show when={c().kind !== 'terrain'}>
             <span>DPE {props.classes === undefined ? '…' : props.classes.length ? props.classes.join('/') : '—'}</span>
           </Show>
-          <span>{distanceLabel(c(), props.parcel)}</span>
+          <span>{distanceLabel(c(), props.parcel, props.located)}</span>
         </span>
         <Show when={props.own}><span class="text-xs font-medium text-blue-700">Ce bien — non pris en compte dans le calcul</span></Show>
         <Show when={c().outlier && !props.own}><span class="text-xs text-slate-500">Valeur atypique, non prise en compte</span></Show>
@@ -109,21 +114,34 @@ export default function Estimator() {
 
   // Search again only when what defines the comparables changes.
   const search = latest(async (p: string, key: string): Promise<Found | null> => {
-    void key;
     const wanted = inputs();
-    if (!wanted) return null;
-    const origin = await locate('parcelle', p);
-    if (!origin) return { loaded: { own: [], comparables: [], widened: false, sections: 0 }, index: null };
+    if (!key || !wanted) return null;
+    // Where is the parcel? The geocoder's exact point, else one of its own sales, else the
+    // commune centre — in which case distances mean nothing and are not shown.
+    let origin = await parcelPoint(p);
+    if (!origin) {
+      const here = (await sectionSales(p.slice(0, 10)))?.find((r) =>
+        r.id_parcelle === p && typeof r.latitude === 'number' && typeof r.longitude === 'number');
+      if (here) origin = { lat: here.latitude as number, lng: here.longitude as number };
+    }
+    const located = origin !== null;
+    origin ??= await locate('commune', p.slice(0, 5));
+    if (!origin) return { loaded: { own: [], comparables: [], widened: false, sections: 0 }, index: null, located: false };
     const [loaded, index] = await Promise.all([
       loadComparables(SOURCES, p, origin, wanted),
       wanted.kind === 'terrain' ? null : series('departement', depOfCommune(p)),
     ]);
-    return { loaded, index };
+    return { loaded, index, located };
   });
-  const searchKey = () => { const i = inputs(); return i ? `${i.kind}|${i.surface}|${i.nature}` : ''; };
+  // A memo: rooms, energy class or a house's land area change the inputs but not the search.
+  const searchKey = createMemo(() => { const i = inputs(); return i ? `${i.kind}|${i.surface}|${i.nature}` : ''; });
 
   createEffect(on(() => [parcel(), searchKey()] as const, ([p, key]) => {
-    if (!key) { setFound(null); return; }
+    if (!key) {
+      search(p, ''); // supersede a search still in flight
+      setFound(null);
+      return;
+    }
     setFound('loading');
     search(p, key).then((r) => { if (r !== undefined) setFound(r); });
   }));
@@ -166,7 +184,7 @@ export default function Estimator() {
     return used.length ? (used[0] === used.at(-1) ? used[0] : `${used[0]}–${used.at(-1)}`) : '';
   };
 
-  createEffect(() => setComparableParcels(priced() ? [...new Set(priced()!.items.map((c) => c.parcel))] : []));
+  createEffect(() => setComparableParcels(priced() ? [...new Set(priced()!.items.flatMap((c) => c.parcels))] : []));
   onCleanup(() => setComparableParcels([]));
 
   const fieldClass = 'w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm';
@@ -265,7 +283,7 @@ export default function Estimator() {
                   <div><div class="text-base">{euros(e().high)}</div><div class="text-xs text-slate-300">haut</div></div>
                 </div>
                 <p class="mt-2 text-center text-xs text-slate-300">
-                  {entier(e().perM2Low)} – {eurosM2(e().perM2High)} pour {entier(inputs()!.surface)} m²
+                  {e().perM2Low < 10 ? eurosM2Fine(e().perM2Low).replace(/\s€\/m²$/, '') : entier(e().perM2Low)} – {eurosM2Fine(e().perM2High)} pour {entier(inputs()!.surface)} m²
                 </p>
               </div>
             )}
@@ -280,6 +298,7 @@ export default function Estimator() {
                 </li>
               )}
             </Show>
+            <Show when={!result()!.located}><li>Position de la parcelle inconnue : les distances ne sont pas affichées.</li></Show>
             <Show when={result()!.loaded.widened}><li>Peu de biens de taille proche : surfaces élargies à ± 50 %.</li></Show>
             <Show when={filtering()}><li>Uniquement des biens de classe énergie proche de {inputs()!.dpe}.</li></Show>
             <li>
@@ -303,8 +322,8 @@ export default function Estimator() {
             <h3 class="mb-2 text-sm font-medium">Ventes comparables ({priced()!.items.length})</h3>
             <Show when={priced()!.own.length + priced()!.items.length} fallback={<p class="text-sm text-slate-500">Aucune vente comparable à proximité.</p>}>
               <ul class="flex flex-col gap-2">
-                <For each={priced()!.own}>{(c) => <Row sale={c} parcel={parcel()} classes={classes[c.parcel]} own />}</For>
-                <For each={priced()!.items}>{(c) => <Row sale={c} parcel={parcel()} classes={classes[c.parcel]} />}</For>
+                <For each={priced()!.own}>{(c) => <Row sale={c} parcel={parcel()} classes={classes[c.parcel]} located={result()!.located} own />}</For>
+                <For each={priced()!.items}>{(c) => <Row sale={c} parcel={parcel()} classes={classes[c.parcel]} located={result()!.located} />}</For>
               </ul>
             </Show>
           </div>

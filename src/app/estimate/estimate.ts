@@ -51,15 +51,21 @@ export function price(list: Ranked[], series: Stat[] | null, kind: Kind): { item
   const factors = list.map((c) => adjustFactor(series, kind, c.date));
   const adjusted = list.length > 0 && factors.every((f) => f !== null);
   const perM2 = list.map((c, i) => (c.price / c.surface) * (adjusted ? factors[i]! : 1));
-  const sorted = [...perM2].sort((a, b) => a - b);
-  const q1 = sorted.length ? quantile(sorted, 0.25) : 0;
-  const q3 = sorted.length ? quantile(sorted, 0.75) : 0;
+  // Fences on the logarithm: prices spread by ratios, and a plain lower fence would go
+  // below zero and let symbolic sales through.
+  const logs = perM2.map(Math.log).sort((a, b) => a - b);
+  const q1 = logs.length ? quantile(logs, 0.25) : 0;
+  const q3 = logs.length ? quantile(logs, 0.75) : 0;
   const reach = 1.5 * (q3 - q1);
+  const median = logs.length ? Math.exp(quantile(logs, 0.5)) : 0;
+  // A home at a tenth or ten times the local median is not a market price. Not applied to
+  // land, where farmland and gardens legitimately differ that much.
+  const absurd = (v: number) => kind !== 'terrain' && (v < median / ABSURD_RATIO || v > median * ABSURD_RATIO);
   return {
     adjusted,
     items: list.map((c, i) => ({
       ...c, perM2: perM2[i], rawPerM2: c.price / c.surface, adjusted,
-      outlier: perM2[i] < q1 - reach || perM2[i] > q3 + reach,
+      outlier: Math.log(perM2[i]) < q1 - reach - 1e-9 || Math.log(perM2[i]) > q3 + reach + 1e-9 || absurd(perM2[i]),
     })),
   };
 }
@@ -72,7 +78,14 @@ export interface Estimate {
   reliability: Reliability;
 }
 
-const toThousand = (v: number) => Math.round(v / 1000) * 1000;
+const ABSURD_RATIO = 10;
+
+/** Rounds an amount to a step that suits its size, so small totals (farmland) stay readable. */
+function roundAmount(v: number): number {
+  const step = v >= 20_000 ? 1000 : v >= 2000 ? 100 : 10;
+  return Math.round(v / step) * step;
+}
+const roundPerM2 = (v: number) => (v < 10 ? Math.round(v * 100) / 100 : Math.round(v));
 
 /** Price range for a surface: quartiles of the comparables' price per m². Null with fewer than five. */
 export function estimate(items: Priced[], surface: number): Estimate | null {
@@ -85,7 +98,7 @@ export function estimate(items: Priced[], surface: number): Estimate | null {
   const reliability: Reliability = values.length >= 15 && spread <= 0.3 ? 'bonne'
     : values.length >= 8 && spread <= 0.5 ? 'moyenne' : 'faible';
   return {
-    low: toThousand(q1 * surface), median: toThousand(median * surface), high: toThousand(q3 * surface),
-    perM2Low: Math.round(q1), perM2High: Math.round(q3), count: values.length, reliability,
+    low: roundAmount(q1 * surface), median: roundAmount(median * surface), high: roundAmount(q3 * surface),
+    perM2Low: roundPerM2(q1), perM2High: roundPerM2(q3), count: values.length, reliability,
   };
 }

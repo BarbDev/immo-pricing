@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { dateFr, entier, euros, eurosM2, moisFr } from '../src/app/format';
+import { dateFr, entier, euros, eurosM2, eurosM2Fine, moisFr } from '../src/app/format';
 
 const norm = (s: string) => s.replace(/[  ]/g, ' ');
 
@@ -21,4 +21,12 @@ test('dates', () => {
   expect(dateFr('2026-03-27')).toBe('27/03/2026');
   expect(moisFr('2021-07')).toBe('juil. 2021');
   expect(moisFr('2026-10')).toBe('oct. 2026');
+});
+
+test('eurosM2Fine keeps cents under 10 €/m²', () => {
+  expect(norm(eurosM2Fine(0.17))).toBe('0,17 €/m²');
+  expect(norm(eurosM2Fine(9.5))).toBe('9,50 €/m²');
+  expect(norm(eurosM2Fine(10))).toBe('10 €/m²');
+  expect(norm(eurosM2Fine(2568.6))).toBe('2 569 €/m²');
+  expect(eurosM2Fine(null)).toBe('—');
 });

@@ -20,7 +20,7 @@ test('a sale delivered as repeated rows is one comparable with its price counted
   const out = cleanSales([...rows, ...rows, ...rows], 'maison');
   expect(out).toEqual([{
     id: 'M1', date: '2025-03-10', price: 180000, kind: 'maison', surface: 90, rooms: 4, land: 700,
-    nature: null, parcel: P1, lat: 46.6, lng: 4.98,
+    nature: null, parcel: P1, parcels: [P1], lat: 46.6, lng: 4.98,
   }]);
 });
 
@@ -79,7 +79,7 @@ test('several sales are kept apart', () => {
 
 const comp = (over: Partial<Comparable>): Comparable => ({
   id: 'x', date: '2025-01-01', price: 100000, kind: 'maison', surface: 100, rooms: null, land: null,
-  nature: null, parcel: P1, lat: 46.6, lng: 4.98, ...over,
+  nature: null, parcel: P1, parcels: [over.parcel ?? P1], lat: 46.6, lng: 4.98, ...over,
 });
 const sized = (list: number[]) => list.map((surface, i) => comp({ id: String(i), surface }));
 
@@ -116,7 +116,7 @@ test('rank keeps the 30 best by default and honours a limit', () => {
   expect(rank(many, { lat: 46.6, lng: 4.98 }, 2).map((c) => c.id)).toEqual(['0', '1']);
 });
 
-const ranked = (over: Partial<Ranked>): Ranked => ({ ...comp({}), distance: 0, ...over });
+const ranked = (over: Partial<Ranked>): Ranked => ({ ...comp(over), distance: 0, ...over });
 
 test('splitOwn sets aside past sales of the selected house or plot, never of a flat', () => {
   const list = [ranked({ id: 'a', parcel: P1 }), ranked({ id: 'b', parcel: P2 })];
@@ -130,4 +130,14 @@ test('byRating keeps comparables within one class of the target', () => {
   const classes = { P1: ['C'], P2: ['F'], P3: [], P4: ['A', 'E'] };
   expect(byRating(list, classes, 'D').map((c) => c.id)).toEqual(['P1', 'P4']);
   expect(byRating(list, classes, 'G').map((c) => c.id)).toEqual(['P2']);
+});
+
+test('a land sale over several parcels lists them all, and is "own" from any of them', () => {
+  const two = [land(), land({ id_parcelle: P2, nature_culture: 'terres', surface_terrain: 500 })];
+  const [sale] = cleanSales(two, 'terrain');
+  expect(sale.parcels).toEqual([P1, P2]);
+  const list = [{ ...sale, distance: 0 }];
+  expect(splitOwn(list, P2, 'terrain').own).toHaveLength(1);
+  expect(splitOwn(list, P1, 'terrain').own).toHaveLength(1);
+  expect(splitOwn(list, '715220000B0003', 'terrain').own).toHaveLength(0);
 });

@@ -199,6 +199,13 @@ async function communeCentre(insee: string): Promise<{ lat: number; lng: number 
   return c ? { lat: c[1], lng: c[0] } : null;
 }
 
+/** Exact position of a parcel from the geocoder's parcel index, or null. Never a fallback. */
+export async function parcelPoint(parcel: string): Promise<{ lat: number; lng: number } | null> {
+  const found = await getJson<{ features?: GeopfFeature[] }>(`${GEOPF}/search?index=parcel&q=${parcel}&limit=1`);
+  const hit = found?.features?.find((f) => f.properties.id === parcel)?.geometry?.coordinates;
+  return hit ? { lat: hit[1], lng: hit[0] } : null;
+}
+
 /** A point inside the given selection, to centre the map on it. */
 export async function locate(level: Level, code: string): Promise<{ lat: number; lng: number } | null> {
   if (level === 'fra') return null;

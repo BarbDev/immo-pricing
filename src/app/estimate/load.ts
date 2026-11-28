@@ -29,6 +29,8 @@ const SECTION_CAP = { maison: 8, appartement: 8, terrain: 30 } as const;
 /**
  * Finds comparable sales around a parcel: its own section first, then the
  * nearest sections one by one, until there are enough or the cap is reached.
+ * For land every section up to the cap is loaded. Known limit: a sale reaching
+ * beyond the loaded sections (or into another commune) is still seen in part.
  */
 export async function loadComparables(src: Sources, parcel: string, origin: Point, inputs: Inputs): Promise<Loaded> {
   const commune = parcel.slice(0, 5);
@@ -44,7 +46,9 @@ export async function loadComparables(src: Sources, parcel: string, origin: Poin
     const { own, others } = splitOwn(clean, parcel, inputs.kind);
     const sized = bySize(others, inputs.surface);
     result = { own: rank(own, origin), comparables: rank(sized.items, origin), widened: sized.widened, sections: i + 1 };
-    if (sized.items.length >= ENOUGH) break;
+    // Land: never stop early. A land sale often spans several sections, and judged from one
+    // section its full price would be divided by part of its area.
+    if (inputs.kind !== 'terrain' && sized.items.length >= ENOUGH) break;
   }
   return result;
 }

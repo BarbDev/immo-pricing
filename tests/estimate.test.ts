@@ -2,6 +2,7 @@ import { expect, test } from 'vitest';
 import type { Stat } from '../src/app/api';
 import type { Ranked } from '../src/app/estimate/comparables';
 import { adjustFactor, estimate, price, type Priced } from '../src/app/estimate/estimate';
+import type { Kind } from '../src/app/estimate/comparables';
 
 const months = (n: number, value: (i: number) => number | null, field: 'm_m' | 'm_a' = 'm_m') =>
   Array.from({ length: n }, (_, i) => {
@@ -38,7 +39,7 @@ test('flats use the flat medians', () => {
 
 const item = (id: string, priceEur: number, surface: number, date = '2024-05-20'): Ranked => ({
   id, date, price: priceEur, kind: 'maison', surface, rooms: null, land: null, nature: null,
-  parcel: 'P', lat: null, lng: null, distance: null,
+  parcel: 'P', parcels: ['P'], lat: null, lng: null, distance: null,
 });
 
 test('price per m² without a series is the plain ratio, unadjusted', () => {
@@ -88,4 +89,28 @@ test('reliability grows with the number and agreement of comparables', () => {
   expect(estimate(tight(6), 70)!.reliability).toBe('faible');
   const spread = priced(Array.from({ length: 20 }, (_, i) => 1000 + i * 200));
   expect(estimate(spread, 70)!.reliability).toBe('faible');
+});
+
+const flags = (values: number[], kind: Kind = 'maison') =>
+  price(values.map((v, i) => ({ ...item(String(i), v * 100, 100), kind })), null, kind).items.map((i) => i.outlier);
+
+test('a symbolic price is flagged even among few or scattered comparables', () => {
+  expect(flags([1, 900, 2000, 2100, 2200])).toEqual([true, false, false, false, false]);
+  expect(flags([1, 5, 2000, 2100, 2200, 2300])).toEqual([true, true, false, false, false, false]);
+  expect(flags([2000, 2100, 2200, 2300, 60000])).toEqual([false, false, false, false, true]);
+});
+
+test('ordinary spread is not flagged', () => {
+  expect(flags([1500, 1800, 2000, 2400, 3200])).toEqual([false, false, false, false, false]);
+});
+
+test('land of very different kinds is not thrown out by the ten-fold rule', () => {
+  expect(flags([0.2, 0.3, 0.5, 0.6, 14, 15, 18, 20], 'terrain')).toEqual(new Array(8).fill(false));
+});
+
+test('small amounts keep their precision', () => {
+  const cheap = priced([0.2, 0.3, 0.4, 0.5, 0.6]);
+  expect(estimate(cheap, 5000)).toMatchObject({ low: 1500, median: 2000, high: 2500, perM2Low: 0.3, perM2High: 0.5 });
+  expect(estimate(priced([20, 22, 24, 26, 28]), 500)).toMatchObject({ low: 11000, median: 12000, high: 13000 });
+  expect(estimate(priced([2.01, 2.2, 2.4, 2.6, 2.8]), 333)).toMatchObject({ low: 730, median: 800, high: 870 });
 });
