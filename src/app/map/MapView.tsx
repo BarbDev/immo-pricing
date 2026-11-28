@@ -34,7 +34,9 @@ let ownSelection = false;
 function fly(lat: number, lng: number, zoom: number) {
   if (!map) return;
   quiet = true;
-  map.flyTo({ center: [lng, lat], zoom, speed: 2 });
+  // No animation while the map is hidden behind another tab: it has no size to animate in.
+  if (map.getContainer().offsetWidth === 0) map.jumpTo({ center: [lng, lat], zoom });
+  else map.flyTo({ center: [lng, lat], zoom, speed: 2 });
 }
 
 /** Select a place from outside the map (search, picker) and show it. */

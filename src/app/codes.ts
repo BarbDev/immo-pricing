@@ -46,3 +46,14 @@ export function ancestors(level: Level, code: string): Ancestors {
 export function sectionPath(sectionOrParcel: string): { insee: string; section5: string } {
   return { insee: sectionOrParcel.slice(0, 5), section5: sectionOrParcel.slice(5, 10) };
 }
+
+/** Query key of the raw sales table for a selection; null for the whole country. */
+export function tableKey(level: Level, code: string): { key: 'dep' | 'com' | 'section' | 'parcelle'; code: string } | null {
+  switch (level) {
+    case 'fra': return null;
+    case 'departement': return { key: 'dep', code };
+    case 'commune': return { key: 'com', code };
+    case 'section': return { key: 'section', code };
+    case 'parcelle': return { key: 'parcelle', code };
+  }
+}

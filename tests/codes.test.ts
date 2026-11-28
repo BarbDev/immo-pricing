@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import {
   COUNT_FIELD, DISTRIBUTION_KEY, MEDIAN_FIELD, NO_DATA_DEPS,
-  ancestors, depOfCommune, levelOfCode, sectionPath,
+  ancestors, depOfCommune, levelOfCode, sectionPath, tableKey,
 } from '../src/app/codes';
 
 test('depOfCommune handles mainland, Corsica and overseas', () => {
@@ -47,4 +47,12 @@ test('filter mappings', () => {
   expect(COUNT_FIELD).toEqual({ tous: 'am', maison: 'm', appartement: 'a', local: 'l' });
   expect(DISTRIBUTION_KEY).toEqual({ tous: 'apt_maison', maison: 'maison', appartement: 'appartement', local: 'local' });
   expect(NO_DATA_DEPS).toEqual(['57', '67', '68', '976']);
+});
+
+test('tableKey maps a selection to the sales-table query key', () => {
+  expect(tableKey('fra', '')).toBeNull();
+  expect(tableKey('departement', '71')).toEqual({ key: 'dep', code: '71' });
+  expect(tableKey('commune', '71522')).toEqual({ key: 'com', code: '71522' });
+  expect(tableKey('section', '715220000B')).toEqual({ key: 'section', code: '715220000B' });
+  expect(tableKey('parcelle', '715220000B1249')).toEqual({ key: 'parcelle', code: '715220000B1249' });
 });
