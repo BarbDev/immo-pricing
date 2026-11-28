@@ -1,7 +1,9 @@
 import { createSignal } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import type { Filtre, Level } from './codes';
-import { DEFAULT_STATE, parseQuery, toQuery, type AppState, type Onglet } from './url';
+import {
+  DEFAULT_STATE, NO_ESTIMATE, parseQuery, toQuery, type AppState, type EstimatorFields, type Onglet,
+} from './url';
 
 const [state, setState] = createStore<AppState>({ ...DEFAULT_STATE });
 export { state };
@@ -18,7 +20,8 @@ function writeUrl(push: boolean) {
 
 export function select(level: Level, code: string) {
   if (state.level === level && state.code === code) return;
-  setState({ level, code });
+  // The estimator's inputs describe one parcel: they never follow to another selection.
+  setState({ level, code, ...NO_ESTIMATE });
   writeUrl(true);
 }
 
@@ -32,6 +35,12 @@ export function setOnglet(onglet: Onglet) {
   if (state.onglet === onglet) return;
   setState({ onglet });
   writeUrl(true);
+}
+
+/** Estimator inputs replace the history entry, like typing in a form. */
+export function setEstimate(values: Partial<EstimatorFields>) {
+  setState(values);
+  writeUrl(false);
 }
 
 /** Map moves replace the history entry so panning does not flood the back button. */

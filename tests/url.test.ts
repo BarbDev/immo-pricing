@@ -7,6 +7,7 @@ test('parses the reference link', () => {
   expect(parseQuery('?' + q)).toEqual({
     onglet: 'carte', filtre: 'tous', level: 'parcelle', code: '715220000B1249',
     lat: 46.60008, lng: 4.98873, zoom: 17.51,
+    est: null, surf: null, terrain: null, nature: null, pieces: null, dpe: null,
   });
 });
 
@@ -56,4 +57,44 @@ test('out-of-range coordinates are dropped', () => {
 test('numbers are rounded when written', () => {
   const s = { ...DEFAULT_STATE, lat: 46.600081234, lng: 4.9887349, zoom: 17.5 };
   expect(toQuery(s)).toBe('onglet=carte&filtre=tous&level=fra&lat=46.60008&lng=4.98873&zoom=17.5');
+});
+
+const parcel = 'level=parcelle&code=715220000B1249';
+
+test('estimator inputs are read at parcel level', () => {
+  expect(parseQuery(`?${parcel}&est=maison&surf=70&terrain=500&pieces=4&dpe=D`)).toMatchObject({
+    est: 'maison', surf: 70, terrain: 500, nature: null, pieces: 4, dpe: 'D',
+  });
+  expect(parseQuery(`?${parcel}&est=terrain&terrain=820.5&nature=batir`)).toMatchObject({
+    est: 'terrain', terrain: 820.5, nature: 'batir',
+  });
+});
+
+test('estimator inputs are ignored away from a parcel', () => {
+  expect(parseQuery('?level=commune&code=71522&est=maison&surf=70&dpe=D')).toMatchObject({
+    est: null, surf: null, terrain: null, nature: null, pieces: null, dpe: null,
+  });
+});
+
+test('bad estimator values are dropped one by one', () => {
+  const p = (extra: string) => parseQuery(`?${parcel}&${extra}`);
+  expect(p('est=chateau&surf=70')).toMatchObject({ est: null, surf: 70 });
+  expect(p('surf=abc').surf).toBeNull();
+  expect(p('surf=-5').surf).toBeNull();
+  expect(p('surf=0').surf).toBeNull();
+  expect(p('surf=1e9').surf).toBeNull();
+  expect(p('terrain=-1').terrain).toBeNull();
+  expect(p('pieces=2.5').pieces).toBeNull();
+  expect(p('pieces=0').pieces).toBeNull();
+  expect(p('dpe=Z').dpe).toBeNull();
+  expect(p('dpe=d').dpe).toBe('D');
+  expect(p('nature=foo').nature).toBeNull();
+});
+
+test('estimator inputs are written after the view, and only when set', () => {
+  const link = `${q}&est=maison&surf=70&terrain=500&pieces=4&dpe=D`;
+  expect(toQuery(parseQuery('?' + link))).toBe(link);
+  expect(toQuery(parseQuery('?' + q))).toBe(q);
+  expect(toQuery({ ...parseQuery('?' + q), est: 'terrain', terrain: 800, nature: 'autre' }))
+    .toBe(`${q}&est=terrain&terrain=800&nature=autre`);
 });
