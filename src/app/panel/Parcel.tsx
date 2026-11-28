@@ -1,5 +1,6 @@
 import { For, Show, createEffect, createMemo, createResource, onCleanup, type Resource } from 'solid-js';
 import { dpeCopro, locate, sectionSales } from '../api';
+import Estimator from '../estimate/Estimator';
 import { dateFr, entier, euros } from '../format';
 import { select, setAdjacentParcels, state } from '../store';
 import { forParcel, groupSales, linkCards, matchesFiltre, otherParcels, type Mutation } from './sales';
@@ -117,6 +118,8 @@ export default function Parcel(props: { communeName: string }) {
           <ul class="flex flex-col gap-2"><For each={here()}>{(m) => <SaleCard sale={m} parcel={parcel()} />}</For></ul>
         </Show>
       </section>
+
+      <Estimator />
 
       <Show when={dpe().length}>
         <section>
