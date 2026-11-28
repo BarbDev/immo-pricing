@@ -3,7 +3,7 @@ import { createStore, reconcile } from 'solid-js/store';
 import { cadastreList, children, dpeClasses, dpeCopro, latest, locate, parcelPoint, sectionSales, series, type Stat } from '../api';
 import { depOfCommune } from '../codes';
 import { entier, euros, eurosM2Fine } from '../format';
-import { totalArea } from '../group';
+import { followArea, totalArea } from '../group';
 import { focusParcel, parcelArea } from '../map/MapView';
 import { setComparableParcels, setEstimate, state } from '../store';
 import { MAX_LAND_AREA, MAX_LIVING_AREA } from '../url';
@@ -97,9 +97,9 @@ export default function Estimator() {
   createEffect(on(parcel, () => setPrefilled(null)));
   // The pre-filled land area follows the group; a value the user typed is left alone.
   createEffect(on(() => state.avec.join(','), () => {
-    if (!state.est || (state.terrain !== null && state.terrain !== prefilled())) return;
-    const area = propertyArea();
-    if (area === null) return;
+    if (!state.est) return;
+    const area = followArea(state.terrain, prefilled(), propertyArea());
+    if (area === undefined) return;
     setPrefilled(area);
     setEstimate({ terrain: area });
   }, { defer: true }));

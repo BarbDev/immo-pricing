@@ -7,7 +7,7 @@ import { mapIdle, parcelArea } from '../map/MapView';
 import {
   addMode, autoFillArmed, groupDate, select, setAddMode, setAdjacentParcels, setGroup, state, toggleGroup,
 } from '../store';
-import { forParcel, groupSales, linkCards, matchesFiltre, otherParcels, type Mutation } from './sales';
+import { forParcel, groupSales, linkCards, matchesFiltre, otherParcels, saleScope, type Mutation } from './sales';
 
 // A resource keeps its previous value while it reloads: never show that under the new selection.
 const current = <T,>(r: Resource<T>): T | undefined => (r.loading ? undefined : r());
@@ -44,9 +44,10 @@ function Facts(props: { item: Record<string, unknown>; fields: [string, string][
   );
 }
 
-function SaleCard(props: { sale: Mutation; parcel: string }) {
+function SaleCard(props: { sale: Mutation; parcel: string; property: string[] }) {
   const m = () => props.sale;
-  const others = () => m().parcels.filter((id) => id !== props.parcel);
+  const scope = () => saleScope(m().parcels, props.parcel, props.property);
+  const others = () => scope().others;
   return (
     <li class="rounded-md border border-slate-200 p-3 text-sm">
       <div class="flex items-baseline justify-between gap-2">
@@ -66,6 +67,11 @@ function SaleCard(props: { sale: Mutation; parcel: string }) {
         </For>
         <For each={m().land}>{(l) => <li class="text-slate-600">Terrain ({l.nature}) — {entier(l.surface)} m²</li>}</For>
       </ul>
+      <Show when={scope().via.length}>
+        <p class="mt-2 text-xs text-slate-600">
+          Vente d'une autre parcelle du bien : {scope().via.map(shortId).join(', ')}
+        </p>
+      </Show>
       <Show when={others().length}>
         <p class="mt-2 text-xs text-slate-600">
           Cette vente porte sur plusieurs parcelles. Parcelles complémentaires :{' '}
@@ -170,7 +176,7 @@ export default function Parcel(props: { communeName: string }) {
           when={here().length}
           fallback={<p class="text-sm text-slate-500">{loading() ? 'Chargement…' : 'Aucune vente enregistrée'}</p>}
         >
-          <ul class="flex flex-col gap-2"><For each={here()}>{(m) => <SaleCard sale={m} parcel={parcel()} />}</For></ul>
+          <ul class="flex flex-col gap-2"><For each={here()}>{(m) => <SaleCard sale={m} parcel={parcel()} property={property()} />}</For></ul>
         </Show>
       </section>
 

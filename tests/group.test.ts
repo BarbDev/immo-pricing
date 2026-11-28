@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { MAX_GROUP, autoGroup, cleanGroup, toggle, totalArea } from '../src/app/group';
+import { MAX_GROUP, autoGroup, cleanGroup, clickAction, followArea, toggle, totalArea } from '../src/app/group';
 import type { Mutation } from '../src/app/panel/sales';
 
 const M = '71522000AB0001';
@@ -36,8 +36,8 @@ test('autoGroup takes the other parcels of the most recent sale', () => {
   expect(autoGroup([sale('2020-01-01', [M, B]), sale('2024-05-01', [M, A])], M)).toEqual({ parcels: [A], date: '2024-05-01' });
 });
 
-test('autoGroup skips a sale of the main parcel alone', () => {
-  expect(autoGroup([sale('2024-05-01', [M]), sale('2020-01-01', [M, B])], M)).toEqual({ parcels: [B], date: '2020-01-01' });
+test('autoGroup only trusts the most recent sale: sold alone since, no group', () => {
+  expect(autoGroup([sale('2024-05-01', [M]), sale('2020-01-01', [M, B])], M)).toBeNull();
 });
 
 test('autoGroup finds nothing without a joint sale of the main parcel', () => {
@@ -49,4 +49,25 @@ test('totalArea sums known areas only when all are known', () => {
   expect(totalArea([100, 250])).toBe(350);
   expect(totalArea([100, null])).toBeNull();
   expect(totalArea([])).toBeNull();
+});
+
+test('the pre-filled land area follows the property, a typed value does not', () => {
+  expect(followArea(null, null, 350)).toBe(350);
+  expect(followArea(100, 100, 350)).toBe(350);
+  expect(followArea(5000, 100, 350)).toBeUndefined();
+});
+
+test('a pre-filled land area is emptied when the new total is unknown', () => {
+  expect(followArea(100, 100, null)).toBeNull();
+  expect(followArea(null, null, null)).toBeUndefined();
+  expect(followArea(5000, 100, null)).toBeUndefined();
+});
+
+test('while grouping, a click edits the property or does nothing — it never changes the selection', () => {
+  expect(clickAction(true, 'parcelle', 'parcelle')).toBe('toggle');
+  expect(clickAction(true, 'parcelle', 'section')).toBe('ignore');
+  expect(clickAction(true, 'parcelle', 'commune')).toBe('ignore');
+  expect(clickAction(true, 'section', 'parcelle')).toBe('select');
+  expect(clickAction(false, 'parcelle', 'parcelle')).toBe('select');
+  expect(clickAction(false, 'parcelle', 'section')).toBe('select');
 });

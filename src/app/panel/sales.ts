@@ -58,6 +58,15 @@ export function otherParcels(sales: Mutation[], parcel: string): string[] {
   return [...new Set(sales.flatMap((m) => m.parcels))].filter((id) => id !== parcel);
 }
 
+/**
+ * How a sale relates to a property: the sale's parcels outside the selected one when it covers
+ * several, and — when it does not include the selected parcel — the property parcels it concerns.
+ */
+export function saleScope(parcels: string[], main: string, property: string[]): { others: string[]; via: string[] } {
+  const via = parcels.includes(main) ? [] : parcels.filter((id) => property.includes(id));
+  return { others: parcels.length > 1 ? parcels.filter((id) => id !== main && !via.includes(id)) : [], via };
+}
+
 export function matchesFiltre(m: Mutation, f: Filtre): boolean {
   switch (f) {
     case 'tous': return true;

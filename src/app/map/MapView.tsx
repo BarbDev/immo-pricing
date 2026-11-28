@@ -16,6 +16,7 @@ import Legend from './Legend';
 import { buildScale, matchExpression, type Scale } from './scale';
 import { style } from './style';
 import { demote, flyZoom, levelForZoom, viewAction } from './zoom';
+import { clickAction } from '../group';
 
 setWorkerUrl(workerUrl);
 
@@ -289,10 +290,9 @@ export default function MapView() {
       if (!t || (t.level === state.level && t.code === state.code)) return;
       // Ctrl/Cmd-click, or any click in add mode, edits the property instead of changing the selection.
       const grouping = e.originalEvent.ctrlKey || e.originalEvent.metaKey || addMode();
-      if (grouping && state.level === 'parcelle' && t.level === 'parcelle') {
-        toggleGroup(t.code);
-        return;
-      }
+      const action = clickAction(grouping, state.level, t.level);
+      if (action === 'toggle') toggleGroup(t.code);
+      if (action !== 'select') return;
       ownSelection = true;
       select(t.level, t.code);
       ownSelection = false;

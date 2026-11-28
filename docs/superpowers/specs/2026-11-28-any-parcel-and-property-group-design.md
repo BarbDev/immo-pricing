@@ -61,7 +61,8 @@ so the land area used by the estimator is wrong.
   parcels of the property are the **group**, kept in the URL as a new
   parameter `avec` (comma-separated parcel ids, appended after the
   estimator parameters; absent when empty). Only read at parcel level.
-  Limit: 20 parcels, same commune as the main parcel; anything else in the
+  Limit: 60 parcels (raised from 20 during the build: real sales cover
+  40+ parcels), same commune as the main parcel; anything else in the
   URL is dropped.
 - **Automatic.** When a parcel is selected in the app (click, picker,
   search, link in a sale card) and it has sales, the group is filled with

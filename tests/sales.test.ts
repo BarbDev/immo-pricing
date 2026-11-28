@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import type { Sale } from '../src/app/api';
-import { forParcel, groupSales, linkCards, matchesFiltre, otherParcels } from '../src/app/panel/sales';
+import { forParcel, groupSales, linkCards, matchesFiltre, otherParcels, saleScope } from '../src/app/panel/sales';
 
 const base = {
   nature_mutation: 'Vente', adresse_numero: 12, adresse_suffixe: null, adresse_nom_voie: 'RUE DU BIEF',
@@ -96,4 +96,12 @@ test('linkCards deep-links Go Rénove when the building is known and encodes nam
   const cards = linkCards({ commune: '2A004', communeName: "L'Île & Co", lat: 1, lng: 2, bnbId: 'bdnb-bg-X' });
   expect(cards[3].href).toBe('https://particulier.gorenove.fr/map?bnb_id=bdnb-bg-X');
   expect(cards[1].href).toContain("city=L'%C3%8Ele%20%26%20Co");
+});
+
+test('saleScope: a sale of several parcels names the others; a sale without the main parcel names the ones it concerns', () => {
+  const M = '71522000AB0001', A = '71522000AB0002', B = '71522000AC0003';
+  expect(saleScope([M], M, [M, A])).toEqual({ others: [], via: [] });
+  expect(saleScope([M, B], M, [M, A])).toEqual({ others: [B], via: [] });
+  expect(saleScope([A], M, [M, A])).toEqual({ others: [], via: [A] });
+  expect(saleScope([A, B], M, [M, A])).toEqual({ others: [B], via: [A] });
 });

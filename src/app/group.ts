@@ -1,4 +1,4 @@
-import { levelOfCode } from './codes';
+import { levelOfCode, type Level } from './codes';
 import type { Mutation } from './panel/sales';
 
 /** A property is the selected (main) parcel plus a group of other parcels of its commune. */
@@ -15,14 +15,30 @@ export function toggle(group: string[], main: string, id: string): string[] {
   return group.includes(id) ? group.filter((g) => g !== id) : cleanGroup([...group, id], main);
 }
 
-/** The parcels sold with the main parcel in its most recent joint sale: evidence they go together. */
+/**
+ * The parcels sold with the main parcel in its most recent sale: evidence they go together.
+ * Only that sale counts — an older joint sale may predate a split of the property.
+ */
 export function autoGroup(sales: Mutation[], main: string): { parcels: string[]; date: string } | null {
-  const joint = sales
-    .filter((s) => s.parcels.includes(main))
-    .map((s) => ({ parcels: cleanGroup(s.parcels, main), date: s.date }))
-    .filter((s) => s.parcels.length)
-    .sort((a, b) => b.date.localeCompare(a.date));
-  return joint[0] ?? null;
+  const last = sales.filter((s) => s.parcels.includes(main)).sort((a, b) => b.date.localeCompare(a.date))[0];
+  const parcels = last ? cleanGroup(last.parcels, main) : [];
+  return parcels.length ? { parcels, date: last.date } : null;
+}
+
+/**
+ * What the land-area field becomes when the property changes: the new total while the field is
+ * empty or still holds the pre-filled value (null when the total is unknown), undefined to leave
+ * a value the user typed.
+ */
+export function followArea(field: number | null, prefilled: number | null, area: number | null): number | null | undefined {
+  if (field !== null && field !== prefilled) return undefined;
+  return area === null && field === null ? undefined : area;
+}
+
+/** While grouping (Ctrl/Cmd or add mode) a click edits the property and never changes the selection. */
+export function clickAction(grouping: boolean, selected: Level, target: Level): 'toggle' | 'ignore' | 'select' {
+  if (!grouping || selected !== 'parcelle') return 'select';
+  return target === 'parcelle' ? 'toggle' : 'ignore';
 }
 
 export function totalArea(areas: (number | null)[]): number | null {
