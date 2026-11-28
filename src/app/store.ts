@@ -1,4 +1,4 @@
-import { createSignal } from 'solid-js';
+import { batch, createSignal } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import type { Filtre, Level } from './codes';
 import { toggle } from './group';
@@ -22,11 +22,14 @@ function writeUrl(push: boolean) {
 export function select(level: Level, code: string) {
   if (state.level === level && state.code === code) return;
   // The estimator's inputs describe one parcel: they never follow to another selection.
-  setState({ level, code, ...NO_ESTIMATE, avec: [] });
-  setAddMode(false);
-  setGroupDate(null);
-  armed = level === 'parcelle';
-  writeUrl(true);
+  // One batch: the history entry is pushed before anything reacts to the new selection.
+  batch(() => {
+    setAddMode(false);
+    setGroupDate(null);
+    armed = level === 'parcelle';
+    setState({ level, code, ...NO_ESTIMATE, avec: [] });
+    writeUrl(true);
+  });
 }
 
 /** While on, plain map clicks add parcels to the property instead of selecting them. */

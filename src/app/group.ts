@@ -2,7 +2,7 @@ import { levelOfCode } from './codes';
 import type { Mutation } from './panel/sales';
 
 /** A property is the selected (main) parcel plus a group of other parcels of its commune. */
-export const MAX_GROUP = 20;
+export const MAX_GROUP = 60;
 
 export function cleanGroup(ids: string[], main: string): string[] {
   const ok = ids.filter((id) => id !== main && levelOfCode(id) === 'parcelle' && id.slice(0, 5) === main.slice(0, 5));

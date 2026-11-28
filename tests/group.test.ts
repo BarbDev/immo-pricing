@@ -14,9 +14,9 @@ test('cleanGroup keeps valid parcels of the same commune, once, without the main
   expect(cleanGroup([A, M, A, 'junk', X, B], M)).toEqual([A, B]);
 });
 
-test('cleanGroup keeps at most 20 parcels', () => {
-  expect(MAX_GROUP).toBe(20);
-  expect(cleanGroup(many(25), M)).toHaveLength(20);
+test('cleanGroup keeps at most 60 parcels', () => {
+  expect(MAX_GROUP).toBe(60);
+  expect(cleanGroup(many(65), M)).toHaveLength(60);
 });
 
 test('toggle adds a parcel and removes it again', () => {
@@ -29,7 +29,7 @@ test('toggle ignores the main parcel', () => {
 });
 
 test('toggle does not grow a full group', () => {
-  expect(toggle(many(20), M, A)).toEqual(many(20));
+  expect(toggle(many(60), M, A)).toEqual(many(60));
 });
 
 test('autoGroup takes the other parcels of the most recent sale', () => {

@@ -2,7 +2,11 @@ import { For, Show, createEffect, createMemo, createResource, onCleanup, type Re
 import { dpeCopro, locate, sectionSales } from '../api';
 import Estimator from '../estimate/Estimator';
 import { dateFr, entier, euros } from '../format';
-import { select, setAdjacentParcels, state } from '../store';
+import { autoGroup, totalArea } from '../group';
+import { mapIdle, parcelArea } from '../map/MapView';
+import {
+  addMode, autoFillArmed, groupDate, select, setAddMode, setAdjacentParcels, setGroup, state, toggleGroup,
+} from '../store';
 import { forParcel, groupSales, linkCards, matchesFiltre, otherParcels, type Mutation } from './sales';
 
 // A resource keeps its previous value while it reloads: never show that under the new selection.
@@ -89,13 +93,26 @@ export default function Parcel(props: { communeName: string }) {
   const [position] = createResource(parcel, (p) => locate('parcelle', p));
 
   const loading = () => rows.loading;
+  const sales = createMemo(() => groupSales(current(rows) ?? []));
+  // The property: the selected parcel and the parcels grouped with it.
+  const property = () => [parcel(), ...state.avec];
   const here = createMemo(() =>
-    forParcel(groupSales(current(rows) ?? []), parcel()).filter((m) => matchesFiltre(m, state.filtre)));
+    sales().filter((m) => property().some((p) => m.parcels.includes(p)) && matchesFiltre(m, state.filtre)));
+  const areas = createMemo(() => { mapIdle(); return property().map((id) => ({ id, area: parcelArea(id) })); });
+  const total = () => totalArea(areas().map((a) => a.area));
+
+  // Parcels sold with a freshly selected parcel join its property, once.
+  createEffect(() => {
+    const main = parcel();
+    if (rows.loading || rows.error || !rows() || !autoFillArmed()) return;
+    const found = autoGroup(sales(), main);
+    setGroup(found?.parcels ?? [], found ?? undefined);
+  });
   const dpe = () => (current(extra)?.dpe ?? []).filter((d) => d.classe_bilan_dpe != null);
   const copro = () => current(extra)?.copro ?? [];
 
   // Parcels sold together with this one are tinted on the map.
-  createEffect(() => setAdjacentParcels(otherParcels(here(), parcel())));
+  createEffect(() => setAdjacentParcels(otherParcels(forParcel(here(), parcel()), parcel())));
   onCleanup(() => setAdjacentParcels([]));
 
   const links = () => {
@@ -109,6 +126,44 @@ export default function Parcel(props: { communeName: string }) {
 
   return (
     <>
+      <section>
+        <Show when={state.avec.length || addMode()}>
+          <h2 class="mb-2 text-sm font-medium">Parcelles du bien</h2>
+          <ul class="mb-2 rounded-md border border-slate-200 p-3 text-sm">
+            <For each={areas()}>
+              {(a) => (
+                <li class="flex items-baseline justify-between gap-3">
+                  <span>{shortId(a.id)}</span>
+                  <span class="flex gap-3">
+                    <span class="tabular-nums text-slate-600">{a.area === null ? '—' : `${entier(a.area)} m²`}</span>
+                    <Show when={a.id !== parcel()} fallback={<span class="w-12 text-right text-xs text-slate-500">choisie</span>}>
+                      <button type="button" class="w-12 text-right text-xs underline decoration-slate-300 hover:text-slate-900"
+                        onClick={() => toggleGroup(a.id)}>Retirer</button>
+                    </Show>
+                  </span>
+                </li>
+              )}
+            </For>
+            <Show when={total() !== null && state.avec.length}>
+              <li class="mt-1 flex justify-between border-t border-slate-200 pt-1 font-medium">
+                <span>Total</span><span class="mr-15 tabular-nums">{entier(total()!)} m²</span>
+              </li>
+            </Show>
+          </ul>
+          <Show when={groupDate()}>
+            <p class="mb-2 text-xs text-slate-600">Parcelles vendues ensemble le {dateFr(groupDate()!)}.</p>
+          </Show>
+        </Show>
+        <button type="button" aria-pressed={addMode()} onClick={() => setAddMode(!addMode())}
+          class="rounded-md border border-slate-300 px-2 py-1 text-sm hover:bg-slate-50"
+          classList={{ 'bg-slate-100': addMode() }}>
+          {addMode() ? 'Terminer' : 'Ajouter des parcelles'}
+        </button>
+        <Show when={addMode()}>
+          <p class="mt-1 text-xs text-slate-600">Cliquez sur les parcelles à ajouter (ou Ctrl + clic à tout moment).</p>
+        </Show>
+      </section>
+
       <section>
         <h2 class="mb-2 text-sm font-medium">Ventes sur la parcelle</h2>
         <Show

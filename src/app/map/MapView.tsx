@@ -61,6 +61,9 @@ export function focusParcel(parcel: string, at: { lat: number; lng: number } | n
   map.easeTo({ center: [at.lng, at.lat], zoom: Math.max(map.getZoom(), 16) });
 }
 
+/** Counts the times the map finished drawing: parcel areas may have become readable. */
+export const [mapIdle, setMapIdle] = createSignal(0);
+
 /** Cadastral area (m²) of a parcel, when its map tile is loaded. */
 export function parcelArea(parcel: string): number | null {
   const found = map?.querySourceFeatures('cadastre', { sourceLayer: 'parcelles', filter: ['==', ['get', 'id'], parcel] })[0];
@@ -262,6 +265,7 @@ export default function MapView() {
     let hovered = '';
 
     m.on('load', () => setReady(true));
+    m.on('idle', () => setMapIdle((n) => n + 1));
 
     m.on('mousemove', (e: MapMouseEvent) => {
       if (!ready()) return;
