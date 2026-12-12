@@ -20,7 +20,7 @@
     "@tailwindcss/vite": "^4.3.5",
     "astro": "^7.4.13",
     "chart.js": "^4.6.2",
-    "maplibre-gl": "^6.20.0",
+    "maplibre-gl": "^6.21.0",
     "solid-js": "^1.9.20",
     "tailwindcss": "^4.3.5"
   },
