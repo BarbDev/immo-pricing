@@ -16,7 +16,7 @@
   "license": "ISC",
   "type": "module",
   "dependencies": {
-    "@astrojs/solid-js": "^7.1.6",
+    "@astrojs/solid-js": "^8.0.1",
     "@tailwindcss/vite": "^4.3.5",
     "astro": "^7.4.14",
     "chart.js": "^4.6.3",
